@@ -1,0 +1,4 @@
+node_modules/
+# Exports des Google Sheets et fichiers générés : données réelles, jamais dans le dépôt (public)
+*.xlsx
+sortie/
