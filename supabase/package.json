@@ -1,0 +1,13 @@
+{
+  "name": "allinone-supabase",
+  "private": true,
+  "type": "module",
+  "description": "Préparation de la migration AllinOne : Google Sheets → Supabase (schéma, règles d'accès, script de migration, tests)",
+  "scripts": {
+    "test": "bash tests/run.sh && node --test tests/migration.test.mjs",
+    "migrer": "node migration/migrer.mjs"
+  },
+  "dependencies": {
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  }
+}

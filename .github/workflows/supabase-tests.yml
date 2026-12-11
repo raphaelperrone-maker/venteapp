@@ -1,0 +1,27 @@
+# Tests du dossier supabase/ (schéma, règles d'accès, script de migration).
+# Ne s'exécute que si ce dossier change ; n'a aucun effet sur le site publié.
+name: Tests Supabase
+
+on:
+  pull_request:
+    paths: ['supabase/**', '.github/workflows/supabase-tests.yml']
+  push:
+    branches: [main]
+    paths: ['supabase/**', '.github/workflows/supabase-tests.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: supabase
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
