@@ -211,21 +211,22 @@ create policy lecture_manager on logs for select to authenticated using (app.est
 create policy purge_admin on logs for delete to authenticated using (app.est_admin());
 
 -- ── Connexion : vérification du PIN (serveur uniquement) ───────────────────
+-- crypt() et gen_salt() viennent de pgcrypto, installée dans le schéma « extensions » sur Supabase
 
 create or replace function app.verifier_pin(p_matricule text, p_pin text) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, extensions as $$
   select exists (
     select 1 from collaborateurs c join collaborateurs_prive p using (matricule)
     where c.matricule = upper(trim(p_matricule)) and c.actif
       and p.pin_hash is not null and p.pin_hash = crypt(p_pin, p.pin_hash)
   )
 $$;
-revoke execute on function app.verifier_pin(text, text) from public;   -- ni anon ni authenticated
+revoke execute on function app.verifier_pin(text, text) from public, anon, authenticated;   -- ni anon ni authenticated
 
 create or replace function app.definir_pin(p_matricule text, p_pin text) returns void
-language sql security definer set search_path = public as $$
+language sql security definer set search_path = public, extensions as $$
   insert into collaborateurs_prive (matricule, pin_hash)
   values (upper(trim(p_matricule)), crypt(p_pin, gen_salt('bf')))
   on conflict (matricule) do update set pin_hash = excluded.pin_hash
 $$;
-revoke execute on function app.definir_pin(text, text) from public;
+revoke execute on function app.definir_pin(text, text) from public, anon, authenticated;
