@@ -8967,6 +8967,99 @@ function confirmer(message, { ok = 'Confirmer', annuler = 'Annuler', danger = fa
   });
 }
 
+// ══ NOUVEAUTÉS : clic sur « V2.x.x » en haut de l'écran ══
+// Le fichier Changelog sert de source : une ligne « V2.7.0 » (ou « v1.63 — date »), puis une ligne par nouveauté.
+const RE_VERSION_CHANGELOG = /^[Vv](\d+(?:\.\d+){1,2})(?:\s*[—–-].*)?$/;
+function analyserChangelog(texte) {
+  const versions = [];
+  for (const brut of String(texte).split(/\r?\n/)) {
+    const ligne = brut.trim();
+    if (!ligne) continue;
+    const m = ligne.match(RE_VERSION_CHANGELOG);
+    if (m) versions.push({ titre: ligne.replace(/^v/, 'V'), items: [] });
+    else if (versions.length) versions[versions.length - 1].items.push(ligne);
+  }
+  return versions;
+}
+function majPastilleNouveautes() {
+  const lbl = document.getElementById('app-version-label');
+  if (!lbl) return;
+  let vue = null;
+  try { vue = localStorage.getItem('nouveautes-vues'); } catch (e) {}
+  lbl.classList.toggle('nouveau', vue !== APP_VERSION);
+}
+majPastilleNouveautes();   // l'en-tête est déjà dans le DOM quand app.js s'exécute
+async function ouvrirNouveautes() {
+  if (document.querySelector('.notes-boite')) return;
+  try { localStorage.setItem('nouveautes-vues', APP_VERSION); } catch (e) {}
+  majPastilleNouveautes();
+  const fond = document.createElement('div');
+  fond.className = 'confirm-fond';
+  const boite = document.createElement('div');
+  boite.className = 'confirm-boite notes-boite';
+  boite.setAttribute('role', 'dialog');
+  boite.setAttribute('aria-modal', 'true');
+  boite.setAttribute('aria-label', 'Nouveautés');
+  const titre = document.createElement('div');
+  titre.className = 'notes-titre';
+  titre.textContent = 'Nouveautés';
+  const liste = document.createElement('div');
+  liste.className = 'notes-liste';
+  liste.textContent = 'Chargement…';
+  const actions = document.createElement('div');
+  actions.className = 'confirm-actions';
+  const bPlus = document.createElement('button');
+  bPlus.type = 'button'; bPlus.className = 'btn btn-secondary'; bPlus.textContent = 'Versions précédentes'; bPlus.hidden = true;
+  const bFermer = document.createElement('button');
+  bFermer.type = 'button'; bFermer.className = 'btn btn-primary'; bFermer.textContent = 'Fermer';
+  actions.append(bPlus, bFermer);
+  boite.append(titre, liste, actions);
+  fond.appendChild(boite);
+  const fermer = () => { document.removeEventListener('keydown', clavier); fond.remove(); document.getElementById('app-version-label')?.focus(); };
+  const clavier = e => { if (e.key === 'Escape') fermer(); };
+  fond.addEventListener('click', e => { if (e.target === fond) fermer(); });
+  bFermer.onclick = fermer;
+  document.addEventListener('keydown', clavier);
+  document.body.appendChild(fond);
+  bFermer.focus();
+
+  let versions;
+  try {
+    const r = await fetch('./Changelog?v=' + encodeURIComponent(APP_VERSION));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    versions = analyserChangelog(await r.text());
+    if (!versions.length) throw new Error('Changelog vide');
+  } catch (e) {
+    console.warn('Nouveautés indisponibles :', e);
+    liste.textContent = 'Notes de version indisponibles pour le moment (vérifiez votre connexion).';
+    return;
+  }
+  liste.textContent = '';
+  let affichees = 0;
+  const afficher = n => {
+    for (const v of versions.slice(affichees, affichees + n)) {
+      const bloc = document.createElement('section');
+      bloc.className = 'notes-version';
+      const h = document.createElement('h3');
+      h.textContent = v.titre;
+      if (v.titre === 'V' + APP_VERSION) {
+        const tag = document.createElement('span');
+        tag.className = 'notes-actuelle';
+        tag.textContent = 'version actuelle';
+        h.appendChild(tag);
+      }
+      const ul = document.createElement('ul');
+      for (const it of v.items) { const li = document.createElement('li'); li.textContent = it; ul.appendChild(li); }
+      bloc.append(h, ul);
+      liste.appendChild(bloc);
+    }
+    affichees = Math.min(versions.length, affichees + n);
+    bPlus.hidden = affichees >= versions.length;
+  };
+  afficher(3);
+  bPlus.onclick = () => { afficher(5); };
+}
+
 // Traduit les erreurs techniques en messages utiles : ce qui s'est passé + quoi faire.
 const ERREURS_LISIBLES = [
   [/Failed to fetch|NetworkError|Load failed/i, () => 'Pas de connexion — vérifiez votre réseau'],

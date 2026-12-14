@@ -986,3 +986,16 @@ td.mono,.stat-card .value{white-space:nowrap}
 .header-marque{display:flex;flex-direction:column;justify-content:center;min-width:0;line-height:1.1}
 .header-signature{font-size:.58rem;font-weight:500;color:var(--muted);letter-spacing:.05em;text-transform:uppercase;margin-top:2px;padding-left:calc(.78em + .34em + 1px);white-space:nowrap}
 .pied-voltis{margin-top:8px;color:var(--muted);font-size:.66rem;letter-spacing:.02em}
+
+/* ── Nouveautés (clic sur le numéro de version) ── */
+.version-lien{position:relative;font-size:.55rem;font-weight:600;color:var(--muted);margin-left:5px;letter-spacing:.02em;cursor:pointer;border-bottom:1px dotted currentColor;border-radius:2px}
+.version-lien:hover,.version-lien:focus-visible{color:var(--accent);outline:none}
+.version-lien.nouveau::after{content:"";position:absolute;top:-3px;right:-7px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.notes-boite{max-width:480px;max-height:85vh;display:flex;flex-direction:column}
+.notes-titre{font-size:1.05rem;font-weight:700;color:var(--text);margin-bottom:12px}
+.notes-liste{overflow-y:auto;flex:1;min-height:0;margin-bottom:16px;font-size:.85rem;line-height:1.5;color:var(--text)}
+.notes-version+.notes-version{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.notes-version h3{font-size:.9rem;font-weight:700;color:var(--accent);margin:0 0 6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.notes-actuelle{font-size:.65rem;font-weight:600;color:var(--success);border:1px solid currentColor;border-radius:999px;padding:1px 7px}
+.notes-version ul{margin:0;padding-left:18px}
+.notes-version li{margin:3px 0;overflow-wrap:anywhere}

@@ -14,6 +14,7 @@ const PRECACHE = [
   '/venteapp/style.css?v=' + APP_VERSION,
   '/venteapp/app.js?v=' + APP_VERSION,
   '/venteapp/offline.html',
+  '/venteapp/Changelog?v=' + APP_VERSION,
 ];
 
 self.addEventListener('install', event => {

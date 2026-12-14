@@ -1,3 +1,7 @@
+V2.7.0
+Nouveautés : cliquez sur le numéro de version en haut de l’écran pour voir les notes de mise à jour des dernières versions
+Un point bleu à côté du numéro signale une nouvelle version pas encore consultée
+Notes de mise à jour disponibles aussi hors connexion
 V2.6.1
 Correction rentabilité : le « CA » affiché était déjà diminué du coût des produits (colonne « Pourcentage de produit », 30 %). Le CA HT est maintenant le vrai CA, et le coût des produits apparaît comme un coût dans sa propre colonne
 Correction rentabilité : le pourcentage de rentabilité était calculé sur ce CA réduit, donc surestimé ; il est maintenant calculé sur le CA HT

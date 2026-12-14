@@ -179,7 +179,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
 <!-- ══════ HEADER ══════ -->
 <div class="header" id="main-header" style="display:none">
   <div class="header-marque">
-    <div class="header-title">Allin<span>One</span><span style="font-size:.55rem;font-weight:600;color:var(--muted);margin-left:5px;letter-spacing:.02em" id="app-version-label"></span></div>
+    <div class="header-title">Allin<span>One</span><span class="version-lien" id="app-version-label" role="button" tabindex="0" title="Voir les nouveautés" aria-label="Voir les nouveautés de cette version" onclick="ouvrirNouveautes()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();ouvrirNouveautes()}"></span></div>
     <div class="header-signature">par Voltis Solutions</div>
   </div>
   <div style="display:flex;align-items:center;gap:8px">
