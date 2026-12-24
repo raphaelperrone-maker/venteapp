@@ -597,6 +597,18 @@ async function chargerSocietes() {
   }
 }
 
+// Magasin par défaut : choix enregistré par la personne dans Paramètres, sinon son magasin d'affectation.
+// Clé par matricule : l'appareil peut être partagé entre plusieurs collaborateurs.
+function magasinParDefaut() {
+  const u = utilisateurConnecte;
+  const principal = u?.magasinPrincipal || '';
+  const choisi = u?.matricule ? localStorage.getItem('cfg-magasin:' + u.matricule) : '';
+  if (!choisi) return principal;
+  // Magasin fermé ou renommé depuis → retour au magasin d'affectation
+  if (magasinsList.length && !magasinsList.some(m => normNom(m) === normNom(choisi))) return principal;
+  return choisi;
+}
+
 async function chargerMagasins() {
   const sheetId = DEFAULTS['cfg-db-id'];
   // 🔐 S'assurer que le périmètre (colonne V) est connu avant de filtrer
@@ -617,10 +629,8 @@ async function chargerMagasins() {
       showToast('⚠️ Aucun magasin autorisé — vérifiez la colonne "Autorisation manager magasin"', 'error');
     }
 
-    // Priorité : magasin de l'utilisateur connecté > localStorage > rien
-    const magUser = utilisateurConnecte?.magasinPrincipal || '';
-    const magLocal = localStorage.getItem('cfg-magasin') || '';
-    const magCible = magUser || magLocal;
+    const magCible = magasinParDefaut();
+    const magVenteAvant = document.getElementById('v-magasin')?.value || '';
 
     remplirSelectsStock();
 
@@ -659,7 +669,13 @@ async function chargerMagasins() {
       }
     });
 
-  } catch(e) { console.warn('Impossible de charger les magasins:', e); }
+    // Magasin présélectionné après coup (rechargement suite à une panne) → stocks à réafficher
+    if (document.getElementById('screen-vente')?.classList.contains('active')
+        && (document.getElementById('v-magasin')?.value || '') !== magVenteAvant) onMagasinChange();
+  } catch(e) {
+    console.warn('Impossible de charger les magasins:', e);
+    showToast('Magasins non chargés : ' + e.message, 'error');
+  }
 }
 
 async function chargerCollaborateurs() {
@@ -697,10 +713,10 @@ function passerEtape2(collab) {
   document.getElementById('login-error').classList.remove('show');
   document.getElementById('login-step1').classList.remove('active');
   document.getElementById('login-step2').classList.add('active');
-  const initiales = ((collab.prenom[0]||'')+(collab.nom[0]||'')).toUpperCase();
+  const initiales = ((collab.prenom[0]||'')+(collab.nom[0]||'')).toUpperCase() || collab.matricule.slice(0,2);
   document.getElementById('login-avatar').textContent = initiales;
   document.getElementById('login-user-name').textContent = collab.isAdmin ? 'Administrateur' : (collab.nomComplet || collab.prenom+' '+collab.nom);
-  document.getElementById('login-user-matricule').textContent = collab.matricule;
+  document.getElementById('login-user-matricule').textContent = collab.nomComplet === collab.matricule ? '' : collab.matricule;
   document.getElementById('login-pin').value = '';
   // ⚠️ Ne PAS appeler .focus() : sur mobile, un focus programmatique ouvre le
   //    clavier natif (preventDefault ne bloque que le toucher, pas le focus JS).
@@ -788,16 +804,8 @@ async function demanderDeconnexion() {
       localStorage.removeItem('google_hint');
       localStorage.removeItem('drive_folder_id');
       _CRYPTO.effacerSession();
-      jwtToken = '';
-      clearTimeout(window._tokenRefreshTimer);
-      utilisateurConnecte = null;
-      _perimetreCharge = false;
-      document.getElementById('main-header').style.display = 'none';
-      document.getElementById('bottom-nav').style.display = 'none';
-      document.getElementById('login-matricule').value = '';
-      document.getElementById('login-pin').value = '';
-      retourStep1();
-      document.getElementById('login-screen').classList.remove('hidden');
+      // Rechargement complet : panier, magasin, filtres, photos et caches ne passent pas à la personne suivante
+      location.reload();
     });
   }
 }
@@ -809,15 +817,22 @@ function getConfig(k) {
 }
 
 function sauvegarderConfig() {
-  CFG_KEYS.forEach(k => { const el = document.getElementById(k); if (el) localStorage.setItem(k, el.value.trim()); });
-  document.getElementById('v-vendeur').value = getConfig('cfg-employe');
-  const magSaved = getConfig('cfg-magasin');
-  const caMag = document.getElementById('ca-magasin');
-  if (caMag && magSaved) { [...caMag.options].forEach(o => { o.selected = o.value === magSaved; }); }
-  document.getElementById('ca-employe').value = getConfig('cfg-employe');
+  const u = utilisateurConnecte;
+  if (!u) return;
+  if (!magasinsList.length) { showToast('⚠️ Magasins non chargés — réessayez dans un instant', 'error'); chargerMagasins(); return; }
+  const choisi = document.getElementById('cfg-magasin').value;
+  const cle = 'cfg-magasin:' + u.matricule;
+  if (choisi) localStorage.setItem(cle, choisi); else localStorage.removeItem(cle);
+  const magasin = magasinParDefaut();
+  ['ca-magasin', 'v-magasin'].forEach(id => {
+    const sel = document.getElementById(id);
+    const opt = [...sel.options].find(o => o.value && normNom(o.value) === normNom(magasin));
+    if (opt) sel.value = opt.value;
+  });
+  onMagasinChange();
   majDestBadges();
-  showToast('✅ Configuration enregistrée', 'success');
-  logAction('system', `Configuration enregistrée`, `IDs TdB/BDD/Drive mis à jour`);
+  showToast('✅ Magasin par défaut enregistré', 'success');
+  logAction('system', `Configuration enregistrée`, `Magasin par défaut : ${magasin || '—'}`);
 }
 
 function majDestBadges() {
@@ -912,6 +927,7 @@ function toggleMenu() {
 }
 
 function showScreen(name) {
+  if (name !== 'gestion') _pinsVisibles = false;   // PINs de nouveau masqués dès qu'on quitte Gestion
   if (name === 'gestion') setTimeout(() => switchGestionTab(gestionTabActif), 50);
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(p=>p.classList.remove('active'));
@@ -929,7 +945,7 @@ function showScreen(name) {
     const u = utilisateurConnecte;
     const filtEmp = document.getElementById('filtre-employe');
     if (filtEmp && !(u?.isAdmin || u?.isManager) && u?.nomComplet) {
-      filtEmp.innerHTML = `<option value="${u.nomComplet}">${u.nomComplet}</option>`;
+      filtEmp.innerHTML = `<option value="${esc(u.nomComplet)}">${esc(u.nomComplet)}</option>`;
     }
     chargerHistorique();
   }
@@ -938,6 +954,8 @@ function showScreen(name) {
   if (name==='stock') chargerStocks();
   if (name==='vente') { chargerStocksVente(); if (catalogue.length===0) chargerCatalogue(); }
   if (name==='planning') chargerPlanning();
+  // Nouvel essai si la liste n'a pas pu être chargée à l'ouverture (panne passagère)
+  if ((name==='vente' || name==='config') && !magasinsList.length) chargerMagasins();
 }
 
 function initHome() {
@@ -1881,13 +1899,14 @@ async function chargerCatalogue() {
 function mettreAJourSelects() {
   document.querySelectorAll('.select-produit').forEach(sel => {
     const cur=sel.value;
-    sel.innerHTML='<option value="">— Choisir —</option>'+catalogue.map(p=>`<option value="${esc(p.nom)}">${esc(p.nom)} (${p.prixTTC?p.prixTTC.toLocaleString('fr-FR',FR2)+' € TTC':'—'})</option>`).join('');
+    sel.innerHTML=buildProduitOptions();
     if (cur) sel.value=cur;
   });
 }
 
-// Appelé quand le magasin change — met à jour chips, top 10 et filtres
+// Appelé quand le magasin change — met à jour chips, top 10, filtres et stock affiché dans les lignes
 function onMagasinChange() {
+  appliquerFiltresVente();
   buildChipsRapides();
   buildTop10Produits();
 }
@@ -3439,7 +3458,7 @@ function validerModalTop10() {
         setTimeout(()=>{el.style.borderColor=''}, 600);
         el.scrollIntoView({behavior:'smooth',block:'nearest'});
       }
-      showToast(`+${qty} ${esc(nom)}`,'success');
+      showToast(`+${qty} ${nom}`,'success');
       return;
     }
   }
@@ -3451,7 +3470,7 @@ function validerModalTop10() {
     if (qtyEl && qty !== 1) { qtyEl.value = qty; calculerLigne(ligneId); }
     document.getElementById(`ligne-${ligneId}`)?.scrollIntoView({behavior:'smooth',block:'nearest'});
   }, 80);
-  showToast(`+${qty} ${esc(nom)}`,'success');
+  showToast(`+${qty} ${nom}`,'success');
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -3490,7 +3509,7 @@ function buildProduitOptions() {
     );
     const qte = ligneStock ? parseFR(ligneStock[6]) : null;
     const hasStock = qte !== null && qte > 0;
-    const label = p.nom + (p.categorie ? ` [${esc(p.categorie)}]` : '') + ` — ${p.prixTTC?p.prixTTC.toLocaleString('fr-FR',FR2)+' € TTC':'—'}` + (qte!==null?` (stock: ${qte})`:'');
+    const label = esc(p.nom) + (p.categorie ? ` [${esc(p.categorie)}]` : '') + ` — ${p.prixTTC?p.prixTTC.toLocaleString('fr-FR',FR2)+' € TTC':'—'}` + (qte!==null?` (stock: ${qte})`:'');
     const opt = `<option value="${esc(p.nom)}" ${hasStock?'':'style="color:#4a5068"'}>${label}</option>`;
     if (hasStock) enStock.push(opt);
     else horsStock.push(opt);
@@ -3522,7 +3541,7 @@ function ajouterLigne(nomProduitPre) {
     </div>
 
     <!-- E : Stepper +/− + Prix TTC + Promo -->
-    <div class="row2" style="grid-template-columns:auto 1fr auto">
+    <div class="row2 ligne-saisie">
       <div class="field" style="margin-bottom:0">
         <label>Quantité</label>
         <div style="display:flex;align-items:stretch;border:1.5px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;background:var(--surface)">
@@ -3537,10 +3556,10 @@ function ajouterLigne(nomProduitPre) {
         </div>
       </div>
       <div class="field" style="margin-bottom:0">
-        <label>Prix TTC (€)</label>
-        <input type="number" id="pht-${id}" step="0.01" oninput="calculerLigne(${id})">
+        <label>Prix TTC</label>
+        <input type="number" id="pht-${id}" step="0.01" oninput="prixSaisi(${id})">
       </div>
-      <div class="field" style="margin-bottom:0;min-width:72px">
+      <div class="field" style="margin-bottom:0">
         <label style="display:flex;align-items:center;gap:4px;color:var(--accent2)">
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="9" cy="9" r="2"/><circle cx="15" cy="15" r="2"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
           Promo %
@@ -3580,6 +3599,13 @@ function supprimerLigne(id) { document.getElementById(`ligne-${id}`)?.remove(); 
 // ══════════════════════════════════════════════════════════════
 // E — STEPPER QUANTITÉ +/−
 // ══════════════════════════════════════════════════════════════
+// Prix modifié à la main sans promo : il devient le prix de base de la promo
+function prixSaisi(id) {
+  const prixEl = document.getElementById(`pht-${id}`);
+  if (!(parseFloat(document.getElementById(`promo-${id}`)?.value) > 0)) prixEl.dataset.original = prixEl.value;
+  calculerLigne(id);
+}
+
 function appliquerPromo(id) {
   const prixEl  = document.getElementById(`pht-${id}`);
   const promoEl = document.getElementById(`promo-${id}`);
@@ -3621,6 +3647,7 @@ function stepQty(id, delta) {
 function filtrerProduits(id, query) {
   const sel = document.getElementById(`sel-${id}`);
   if (!sel) return;
+  const avant = sel.value;
   const q = query.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const magasin = document.getElementById('v-magasin')?.value || '';
   const enStock = [], horsStock = [];
@@ -3639,7 +3666,12 @@ function filtrerProduits(id, query) {
   if (horsStock.length) html += '<optgroup label="Hors stock">' + horsStock.join('') + '</optgroup>';
   sel.innerHTML = html;
   // Auto-sélection si un seul résultat
-  if (enStock.length + horsStock.length === 1) { sel.selectedIndex = 1; produitChange(id); }
+  if (enStock.length + horsStock.length === 1 && sel.options[1].value !== avant) { sel.selectedIndex = 1; produitChange(id); return; }
+  // Sinon le produit déjà choisi reste dans la ligne, même si la recherche ne le contient pas
+  // (sans rappeler produitChange, qui effacerait le prix et la promo saisis)
+  if (!avant) return;
+  sel.value = avant;
+  if (sel.value !== avant) sel.add(new Option(avant, avant, false, true));
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -3709,7 +3741,7 @@ function ajouterProduitRapide(nom) {
 
 function produitChange(id) {
   const nom = document.getElementById(`sel-${id}`)?.value || document.querySelector(`#ligne-${id} .select-produit`)?.value;
-  const p = catalogue.find(c=>c.nom===nom); if (!p) return;
+  const p = catalogue.find(c=>c.nom===nom); if (!p) { recalcVente(); return; }
   const prixEl = document.getElementById(`pht-${id}`);
   if (prixEl) {
     const pttc = p.prixTTC ? p.prixTTC.toFixed(2) : '';
@@ -3775,13 +3807,14 @@ function calculerLigne(id) {
 function recalcVente() {
   let ht=0,tva=0,ttc=0;
   lignes.forEach(l=>{
+    if (!document.getElementById(`sel-${l.id}`)?.value) return;   // sans produit, la ligne ne sera pas vendue
     const qty  = parseFloat(document.getElementById(`qty-${l.id}`)?.value)||0;
     const pttc = parseFloat(document.getElementById(`pht-${l.id}`)?.value)||0; // TTC
     const t    = parseFloat(document.getElementById(`tva-${l.id}`)?.value)||0.2;
     const pht  = pttc / (1 + t); // HT = TTC / (1+TVA)
     ht  += qty*pht;
     tva += qty*pht*t;
-    ttc += qty*pttc;
+    ttc += arrondi2(qty*pttc);
   });
   document.getElementById('sum-ht').textContent=ht.toLocaleString('fr-FR',FR2)+' €';
   document.getElementById('sum-tva').textContent=tva.toLocaleString('fr-FR',FR2)+' €';
@@ -3807,6 +3840,7 @@ async function validerVente() {
     const pttc = parseFloat(document.getElementById(`pht-${l.id}`)?.value)||0; // champ TTC
     const tvaRate = parseFloat(document.getElementById(`tva-${l.id}`)?.value)||0.2;
     const pht = pttc / (1 + tvaRate); // HT calculé
+    if (!nom && pttc > 0) { showToast('⚠️ Choisissez le produit de la ligne','error'); return; }
     if (!nom||qty<=0) continue;
     const p = catalogue.find(c=>c.nom===nom)||{};
 
@@ -3833,7 +3867,7 @@ async function validerVente() {
       promoRate,                  // taux de promo (0-100)
       tvaRate,
       totalHT: qty*pht,
-      totalTTC: qty*pttc
+      totalTTC: arrondi2(qty*pttc)
     });
   }
   if (!produitLignes.length) { showToast('⚠️ Aucun produit valide','error'); return; }
@@ -3848,7 +3882,7 @@ async function _doVente(date,vendeur,magasin,tdbId,produitLignes) {
   const numVente = date.replace(/-/g,'') + '-' + now.getHours().toString().padStart(2,'0') + now.getMinutes().toString().padStart(2,'0') + now.getSeconds().toString().padStart(2,'0');
   const [yyyy,mm,dd] = date.split('-');
   const dateFR = dd+'/'+mm+'/'+yyyy;
-  let succes=[], erreurs=[];
+  let venteEcrite=false, erreurs=[];
 
   // ── Lignes pour 📥 Données brutes (TdB) ──
   // Structure : N° | Date | Collaborateur | Magasin | N° Vente | Produit | Type | Quotité | Qté | Prix HT | TVA | Total HT | Total TTC
@@ -3868,6 +3902,17 @@ async function _doVente(date,vendeur,magasin,tdbId,produitLignes) {
     let num = dataCount + 1;
     const numbered = rows.map(r => [num++, ...r.slice(1)]);
     await sheetsAppend(sheetId, `${tab}!A${startRow}:M`, numbered);
+    venteEcrite = true;
+    // Un autre vendeur a pu écrire entre la lecture et l'ajout : on relit pour retrouver NOS lignes
+    try {
+      const relues = await sheetsGet(sheetId, `${tab}!C${startRow}:E`);
+      const idx = relues.findIndex(r => String(r[2]||'').trim() === numVente && normNom(r[0]||'') === normNom(vendeur));
+      if (idx >= 0) return startRow + idx;
+    } catch(e) {
+      // La vente est bien écrite : le paiement retrouvera la ligne par le N° de vente
+      console.warn('Relecture de la vente:', e.message);
+      return null;
+    }
     // Retourne le numéro de ligne sheet de la 1ère ligne ajoutée (pour paiement direct)
     return startRow + dataCount;
   }
@@ -3878,12 +3923,12 @@ async function _doVente(date,vendeur,magasin,tdbId,produitLignes) {
     try {
       showToast('⏳ TdB Manager…','info');
       premiereLineTicket = await appendRows(tdbId,'📥 Données brutes vente produit',5,lignesTdb);
-      succes.push('TdB');
 
       // Écriture du taux promo en col Q pour chaque ligne qui en a une
       const lignesAvecPromo = produitLignes
         .map((p, i) => ({ promoRate: p.promoRate, rowNum: premiereLineTicket + i }))
         .filter(x => x.promoRate > 0);
+      if (lignesAvecPromo.length && !premiereLineTicket) throw new Error('ligne de la vente non relue');
       if (lignesAvecPromo.length) {
         await Promise.all(lignesAvecPromo.map(x =>
           sheetsPut(tdbId,
@@ -3892,7 +3937,15 @@ async function _doVente(date,vendeur,magasin,tdbId,produitLignes) {
           )
         ));
       }
-    } catch(e) { erreurs.push('TdB: '+e.message); }
+    } catch(e) {
+      // Rien n'est écrit : on s'arrête là, le panier reste à l'écran pour réessayer
+      if (!venteEcrite) {
+        btn.disabled=false; btn.innerHTML='Valider la commande';
+        showToast('❌ Vente non enregistrée : '+e.message,'error');
+        return;
+      }
+      erreurs.push('taux de promo non enregistré'); console.warn('Promo:', e);
+    }
   }
 
   // 3. Mise à jour stocks dans 📦 Stock Global
@@ -3929,16 +3982,15 @@ async function _doVente(date,vendeur,magasin,tdbId,produitLignes) {
         }
       });
 
-      // Réécrire le stock
-      await sheetsClear(tdbId, "📦 Stock Global!A3:L500000");
+      // Réécrire le stock — jamais d'effacement avant : une panne entre les deux viderait l'onglet
+      // (il y a toujours au moins autant de lignes qu'à la lecture, rien à effacer)
       if (lignesStock.length) await sheetsPut(tdbId, "📦 Stock Global!A3", lignesStock);
-      succes.push('stocks');
-    } catch(e) { erreurs.push('Stocks: '+e.message); console.warn(e); }
+    } catch(e) { erreurs.push('stock non mis à jour'); console.warn('Stocks:', e); }
   }
 
   btn.disabled=false; btn.innerHTML='Valider la commande';
-  if (erreurs.length&&!succes.length) { showToast('❌ '+erreurs.join(' | '),'error'); return; }
-  showToast(`✅ Vente #${numVente} enregistrée !`,'success');
+  if (erreurs.length) showToast(`⚠️ Vente enregistrée, ${erreurs.join(', ')}`,'error');
+  else showToast(`✅ Vente #${numVente} enregistrée !`,'success');
 
   // Ouvrir la modale paiement pour enregistrer le CA
   ouvrirPaiementModal(date, vendeur, magasin, produitLignes, numVente, premiereLineTicket);
@@ -4036,11 +4088,11 @@ function ouvrirPaiementModal(date, vendeur, magasin, produitLignes, numVente, li
   // ⌨️ S'assurer que les champs de la modale utilisent le clavier intégré
   if (typeof kbdInit === 'function') kbdInit(document.getElementById('paiement-modal') || document);
   // Calculer le total TTC de la vente
-  const totalTTC = produitLignes.reduce((s, p) => s + p.totalTTC, 0);
+  const totalTTC = arrondi2(produitLignes.reduce((s, p) => s + p.totalTTC, 0));
   // ligneSheet = numéro de ligne exact dans le sheet (capturé lors de l'écriture, évite toute relecture)
   _paiementVenteCtx = { date, vendeur, magasin, totalTTC, numVente, ligneSheet };
 
-  document.getElementById('pm-total-affiche').textContent = totalTTC.toLocaleString('fr-FR', {minimumFractionDigits:2}) + ' €';
+  document.getElementById('pm-total-affiche').textContent = totalTTC.toLocaleString('fr-FR', FR2) + ' €';
   // Aucun mode présélectionné : les trois montants démarrent vides,
   // le bouton « Enregistrer le CA » reste désactivé tant que rien n'est saisi.
   document.getElementById('pm-cb').value = '';
@@ -4094,7 +4146,7 @@ function calcPMEspeces() {
   // Monnaie à rendre
   const monnaieZone = document.getElementById('pm-monnaie-zone');
   if (monnaie > 0.005) {
-    document.getElementById('pm-monnaie').textContent = monnaie.toLocaleString('fr-FR', {minimumFractionDigits:2}) + ' €';
+    document.getElementById('pm-monnaie').textContent = monnaie.toLocaleString('fr-FR', FR2) + ' €';
     monnaieZone.style.display = 'block';
   } else {
     monnaieZone.style.display = 'none';
@@ -4103,7 +4155,7 @@ function calcPMEspeces() {
   // Reste à payer
   const resteZone = document.getElementById('pm-reste-zone');
   if (reste > 0.005) {
-    document.getElementById('pm-reste').textContent = reste.toLocaleString('fr-FR', {minimumFractionDigits:2}) + ' €';
+    document.getElementById('pm-reste').textContent = reste.toLocaleString('fr-FR', FR2) + ' €';
     resteZone.style.display = 'block';
   } else {
     resteZone.style.display = 'none';
@@ -4111,15 +4163,16 @@ function calcPMEspeces() {
 }
 
 async function validerPaiementVente() {
-  if (!_paiementVenteCtx) return;
-  const { date, vendeur, magasin, totalTTC, numVente, ligneSheet } = _paiementVenteCtx;
+  const ctx = _paiementVenteCtx;
+  if (!ctx) return;
+  const { date, vendeur, magasin, totalTTC, numVente, ligneSheet } = ctx;
 
-  const cb        = parseFloat(document.getElementById('pm-cb').value) || 0;
-  const espRecues = parseFloat(document.getElementById('pm-esp-recues').value) || 0;
-  const autre     = parseFloat(document.getElementById('pm-autre').value) || 0;
+  const cb        = arrondi2(parseFloat(document.getElementById('pm-cb').value));
+  const espRecues = arrondi2(parseFloat(document.getElementById('pm-esp-recues').value));
+  const autre     = arrondi2(parseFloat(document.getElementById('pm-autre').value));
   const totalRecu = cb + espRecues + autre;
   const monnaie   = Math.max(0, totalRecu - totalTTC);
-  const espNet    = Math.max(0, espRecues - monnaie);
+  const espNet    = arrondi2(Math.max(0, espRecues - monnaie));
 
   // Garde-fou logique : même si le bouton était réactivé à la main (console, DOM),
   // un paiement sans aucun mode n'est jamais enregistré.
@@ -4129,7 +4182,21 @@ async function validerPaiementVente() {
     return;
   }
 
-  fermerPaiementModal();
+  const eur = v => v.toLocaleString('fr-FR', FR2) + ' €';
+  if (cb > totalTTC + 0.005) {
+    showToast(`Le montant CB (${eur(cb)}) dépasse le total de la vente (${eur(totalTTC)})`, 'error');
+    return;
+  }
+  // « Autre » couvre aussi les bons, dont la valeur peut dépasser le total → on demande sans bloquer
+  if (cb + autre > totalTTC + 0.005
+      && !await confirmer(`CB + Autre (${eur(cb + autre)}) dépassent le total de la vente (${eur(totalTTC)}). Enregistrer quand même ?`, { ok:'Enregistrer' })) return;
+  if (totalRecu < totalTTC - 0.005
+      && !await confirmer(`Il reste ${eur(totalTTC - totalRecu)} non couvert. Enregistrer quand même ?`, { ok:'Enregistrer' })) return;
+
+  // La fenêtre ne se ferme qu'une fois le paiement écrit, pour pouvoir réessayer.
+  // Si une autre vente l'a rouverte entre-temps, on n'y touche pas.
+  const fermer = () => { if (_paiementVenteCtx === ctx) fermerPaiementModal(); };
+  document.getElementById('pm-valider').disabled = true;
 
   try {
     const tdbId = getConfig('cfg-tdb-id');
@@ -4142,6 +4209,7 @@ async function validerPaiementVente() {
         `📥 Données brutes vente produit!N${ligneSheet}:P${ligneSheet}`,
         [[cb > 0 ? cb : '', espNet > 0 ? espNet : '', autre > 0 ? autre : '']]
       );
+      fermer();
       showToast('✅ Paiement enregistré !', 'success');
       logAction('vente', `Paiement enregistré`, `${vendeur} · ${esc(magasin)} · CB:${cb} Esp:${espNet} Autre:${autre} · ${totalTTC.toFixed(2)} € TTC`);
     } else {
@@ -4159,13 +4227,16 @@ async function validerPaiementVente() {
           `📥 Données brutes vente produit!N${rowNum}:P${rowNum}`,
           [[cb > 0 ? cb : '', espNet > 0 ? espNet : '', autre > 0 ? autre : '']]
         );
+        fermer();
         showToast('✅ Paiement enregistré !', 'success');
         logAction('vente', `Paiement enregistré (fallback)`, `${vendeur} · ${esc(magasin)} · ${totalTTC.toFixed(2)} € TTC`);
       } else {
+        majBoutonPaiement();
         showToast('⚠️ Paiement non enregistré : ligne introuvable. Notez : CB=' + cb + ' Esp=' + espNet + ' Autre=' + autre, 'error');
       }
     }
   } catch(e) {
+    majBoutonPaiement();
     showToast('⚠️ Paiement non enregistré : ' + e.message, 'error');
     console.error('validerPaiementVente:', e);
   }
@@ -4220,7 +4291,7 @@ async function genererTicketPDF(date, vendeur, magasin, numTicket, produits) {
   line(`Date : ${dateStr} ${heureStr}`, lm, y, 7); y+=4;
   line(`Ticket N° : ${numTicket}`, lm, y, 7); y+=4;
   line(`Vendeur : ${vendeur}`, lm, y, 7); y+=4;
-  line(`Magasin : ${esc(magasin)}`, lm, y, 7); y+=6;
+  line(`Magasin : ${magasin}`, lm, y, 7); y+=6;
 
   hr(y); y+=4;
 
@@ -4244,7 +4315,7 @@ async function genererTicketPDF(date, vendeur, magasin, numTicket, produits) {
     const taux = p.tvaRate;
     const pht = pttc / (1 + taux);
     const totalLigneHT = p.qty * pht;
-    const totalLigneTTC = p.qty * pttc;
+    const totalLigneTTC = arrondi2(p.qty * pttc);
 
     totalHT += totalLigneHT;
     totalTTC += totalLigneTTC;
@@ -4267,7 +4338,7 @@ async function genererTicketPDF(date, vendeur, magasin, numTicket, produits) {
     if (p.quotite && p.quotite !== 'Unité' && p.quotite !== 'Unite') {
       pdf.setFontSize(6);
       pdf.setTextColor(120);
-      pdf.text(`  (${esc(p.quotite)} — TVA ${(taux*100).toFixed(1).replace('.0','')}%)`, lm, y);
+      pdf.text(`  (${p.quotite} — TVA ${(taux*100).toFixed(1).replace('.0','')}%)`, lm, y);
       pdf.setTextColor(0);
       y += 3;
     }
@@ -5858,17 +5929,18 @@ async function chargerCADuJour() {
   if (empEl)  empEl.value = u.nomComplet || (u.prenom+' '+u.nom).trim();
   if (dateEl)  dateEl.value = today; // Toujours forcer la date du jour
 
-  // Forcer le magasin principal de l'utilisateur (depuis le JWT, pas le localStorage)
+  // Forcer le magasin par défaut de l'utilisateur
   const trySetMagasin = () => {
     const magEl2 = document.getElementById('ca-magasin');
-    if (!magEl2 || !u.magasinPrincipal) return false;
+    const magDefaut = magasinParDefaut();
+    if (!magEl2 || !magDefaut) return false;
     const opts = Array.from(magEl2.options);
-    const match = opts.find(o => normNom(o.value) === normNom(u.magasinPrincipal));
+    const match = opts.find(o => normNom(o.value) === normNom(magDefaut));
     if (match) { magEl2.value = match.value; return true; }
     return false;
   };
   // Essayer immédiatement, puis retenter si les magasins ne sont pas encore chargés
-  if (!trySetMagasin() && u.magasinPrincipal) {
+  if (!trySetMagasin() && magasinParDefaut()) {
     // Attendre que chargerMagasins() finisse (jusqu'à 3 secondes)
     let tries = 0;
     const retry = setInterval(() => {
@@ -6025,6 +6097,8 @@ function recalcTotalCA() {
   if (el) el.textContent = total.toLocaleString('fr-FR',{minimumFractionDigits:2}) + ' €';
 }
 
+let _recapDate = '';   // jour auquel correspondent les montants affichés
+
 async function chargerRecapJour() {
   const tdbId  = getConfig('cfg-tdb-id');
   const u      = utilisateurConnecte;
@@ -6035,9 +6109,16 @@ async function chargerRecapJour() {
   }
   if (div) div.innerHTML = '<div style="text-align:center;padding:16px"><div class="spinner"></div></div>';
 
+  const dateEl = document.getElementById('ca-date');
+  const date   = dateEl?.value || todayLocal();
+  // Autre jour : ne jamais laisser à l'écran les montants du jour précédent, même si la lecture échoue
+  if (_recapDate !== date) {
+    ['m-cb','m-esp','m-autre'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    recalcTotalCA();
+    _recapDate = date;
+  }
+
   try {
-    const dateEl = document.getElementById('ca-date');
-    const date   = dateEl?.value || todayLocal();
     const [yyyy, mm, dd] = date.split('-');
     const dateFR = dd + '/' + mm + '/' + yyyy; // format DD/MM/YYYY stocké dans col B
 
@@ -6047,6 +6128,7 @@ async function chargerRecapJour() {
     // Colonnes : B=Date(DD/MM/YYYY) C=Collaborateur D=Magasin E=N°Ticket F=Produit
     //            M=Total TTC  N=CB  O=Espèces  P=Autre
     const rawV = await sheetsGet(tdbId, '📥 Données brutes vente produit!A5:P');
+    if ((dateEl?.value || todayLocal()) !== date) return;   // date changée pendant la lecture : réponse périmée
 
     // Filtrer : date du jour + ce collaborateur
     const nomU = normNomComplet(u.nomComplet || '');
@@ -6137,11 +6219,21 @@ async function envoyerCA() {
   const cb=parseFloat(document.getElementById('m-cb').value)||0;
   const esp=parseFloat(document.getElementById('m-esp').value)||0;
   const autre=parseFloat(document.getElementById('m-autre').value)||0;
-  const total=cb+esp+autre;
+  const total=arrondi2(cb+esp+autre);
   if (!date)    { showToast('⚠️ Date requise','error'); return; }
   if (!magasin) { showToast('⚠️ Magasin requis','error'); return; }
   if (!employe) { showToast('⚠️ Employé requis','error'); return; }
   // CA non obligatoire — on peut déclarer juste des heures
+  // Une plage est soit vide, soit complète avec une fin après le début
+  const p2 = document.getElementById('horaire-plage-2');
+  const plages = [['h1-debut','h1-fin']];
+  if (p2 && p2.style.display !== 'none') plages.push(['h2-debut','h2-fin']);
+  for (const [idD, idF] of plages) {
+    const d = parseTime(idD), f = parseTime(idF);
+    if (d === null && f === null) continue;
+    if (d === null || f === null || f <= d) { showToast('⚠️ Horaires incomplets ou fin avant le début','error'); return; }
+  }
+  if (total <= 0 && getHeuresDecimales() <= 0 && !pjFiles.ca.some(Boolean)) { showToast('⚠️ Saisissez un montant ou des horaires','error'); return; }
   // Vérification heures > 10h
   const heures = getHeuresDecimales();
   if (heures > 10) {
@@ -6167,16 +6259,15 @@ async function _doCA(date,magasin,employe,cb,esp,autre,total) {
   const btn=document.getElementById('btn-envoyer-ca');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span> Envoi…';
   const tdbId=getConfig('cfg-tdb-id');
-  let succes=[],erreurs=[];
+  let caOk=false, erreurs=[];
   const u = utilisateurConnecte;
   const [yyyy,mm,dd] = date.split('-');
   const dateFR = dd+'/'+mm+'/'+yyyy;
-  const heuresDec = getHeuresDecimales();
-  const horairesTexte = getHorairesTexte();
+  let heuresDec = getHeuresDecimales();
+  let horairesTexte = getHorairesTexte();
 
   // 1. Upload photos → Vercel Blob (avant l'écriture dans le sheet)
   const photos = pjFiles.ca.filter(pj=>pj&&pj.status==='pending');
-  const photoUrls = [];
   if (photos.length > 0) {
     showToast('⏳ Upload '+photos.length+' photo(s)…','info');
     const pw=document.getElementById('ca-pj-progress-wrap');
@@ -6191,26 +6282,28 @@ async function _doCA(date,magasin,employe,cb,esp,autre,total) {
       pj.thumbEl.appendChild(ov);
       try {
         const base64Data = await compresserImageBase64(pj.file, 1200, 0.82);
-        const nomFichier = genererNomFichier(date, employe, i, 'jpg');
+        const nomFichier = genererNomFichier(date, employe, pjFiles.ca.indexOf(pj), 'jpg');
         const blobRes = await apiCall('/api/drive', { filename: nomFichier, mimeType: 'image/jpeg', base64Data });
         if (!blobRes.success) throw new Error(blobRes.error || 'Erreur upload');
-        photoUrls.push(blobRes.url);
+        pj.url = blobRes.url;   // gardé pour un nouvel essai si l'écriture du CA échoue
         pj.status='done'; ov.remove(); pj.thumbEl.classList.add('done');
         pj.thumbEl.querySelector('.pj-name').textContent=nomFichier;
         done++;
       } catch(e){pj.status='error';ov.innerHTML='<span style="color:var(--danger);font-size:.7rem">✕</span>';erreurs.push('Photo: '+e.message);}
       pb.style.width=Math.round((done/photos.length)*100)+'%';
     }
-    if (done>0) succes.push(done+' photo(s) uploadée(s)');
     setTimeout(()=>{pw.style.display='none';pb.style.width='0%';},2000);
   }
+
+  // Photos en échec : de nouveau « à envoyer » au prochain essai
+  let nbPhotosKo = 0;
+  photos.filter(pj => pj.status==='error').forEach(pj => { pj.status='pending'; pj.thumbEl.querySelector('.pj-progress')?.remove(); nbPhotosKo++; });
 
   // 2. Tout va dans "Suivi collaborateurs" — source unique
   // Colonnes : A=Nom B=Prénom C=Matricule D=Date E=Heures F=Horaires G=CA H=Photos I=CB J=Esp K=Autre L=Magasin
   if (tdbId) {
     try {
       showToast('⏳ Enregistrement…','info');
-      const urlsStr = photoUrls.length > 0 ? photoUrls.join(' | ') : '';
       const suiviEx = await sheetsGet(tdbId, 'Suivi collaborateurs!A2:L');
       // Chercher la ligne existante : priorité au matricule, fallback sur nom complet
       const matriculeU = (u?.matricule||'').trim();
@@ -6224,13 +6317,33 @@ async function _doCA(date,magasin,employe,cb,esp,autre,total) {
         const nomFeuille = normNom((String(r[1]||'')+' '+String(r[0]||'')).trim());
         return nomCompletU && nomFeuille === nomCompletU;
       });
+      const ex = idxSuivi >= 0 ? suiviEx[idxSuivi] : [];
+      const exHeures = parseFR(ex[4]), exHoraires = String(ex[5]||'').trim(), exMagasin = String(ex[11]||'').trim();
+      const exTotal = parseFR(ex[6]), exCb = parseFR(ex[8]), exEsp = parseFR(ex[9]), exAutre = parseFR(ex[10]);
+      // Journée déjà déclarée : ne rien remplacer sans le dire
+      const eur = v => v.toLocaleString('fr-FR', FR2) + ' €';
+      const change = [];
+      if (exMagasin && normNom(exMagasin) !== normNom(magasin)) change.push(`Magasin : ${exMagasin} → ${magasin}`);
+      if (heuresDec > 0 && ((exHeures > 0 && Math.abs(exHeures - heuresDec) > 0.01) || (exHoraires && exHoraires !== horairesTexte)))
+        change.push(`Heures : ${minutesEnHeures(exHeures*60)}${exHoraires ? ` (${exHoraires})` : ''} → ${minutesEnHeures(heuresDec*60)}${horairesTexte ? ` (${horairesTexte})` : ''}`);
+      if (total > 0) [['Total CA', exTotal, total], ['CB', exCb, cb], ['Espèces', exEsp, esp], ['Autres', exAutre, autre]].forEach(([lbl, av, ap]) => {
+        if (av > 0 && Math.abs(av - ap) > 0.005) change.push(`${lbl} : ${eur(av)} → ${eur(ap)}`);
+      });
+      if (change.length && !await confirmer(`Une journée est déjà enregistrée le ${dateFR}. Remplacer ?\n\n${change.join('\n')}`, { ok:'Remplacer' })) {
+        btn.disabled=false; btn.innerHTML='Enregistrer le CA';
+        return;
+      }
+      // Partie non saisie cette fois (heures ou montants) : on garde ce qui était déclaré
+      if (!(heuresDec > 0)) { heuresDec = exHeures; horairesTexte = exHoraires; }
+      if (!(total > 0)) { total = exTotal; cb = exCb; esp = exEsp; autre = exAutre; }
+      const urlsStr = [...new Set([...String(ex[7]||'').split(' | '), ...pjFiles.ca.filter(pj => pj?.status==='done').map(pj => pj.url)])].filter(Boolean).join(' | ');
       const rowSuivi = [
         u?.nom||'', u?.prenom||'', u?.matricule||'',   // A B C
         dateFR,                                          // D
         heuresDec > 0 ? +heuresDec.toFixed(4) : '',  // E — nombre pur, évite le format Durée Sheets
         horairesTexte || '',                             // F
         total > 0 ? total : '',                          // G CA
-        urlsStr || (idxSuivi >= 0 ? (suiviEx[idxSuivi][7]||'') : ''), // H photos (conserve existantes)
+        urlsStr,                                         // H photos (les existantes + les nouvelles)
         cb > 0 ? cb : '',                                // I CB
         esp > 0 ? esp : '',                              // J Esp
         autre > 0 ? autre : '',                          // K Autre
@@ -6242,17 +6355,17 @@ async function _doCA(date,magasin,employe,cb,esp,autre,total) {
       } else {
         await sheetsAppend(tdbId, 'Suivi collaborateurs!A:L', [rowSuivi]);
       }
-      succes.push('CA enregistré');
+      caOk = true;
     } catch(e){ erreurs.push('Enregistrement: '+e.message); }
-  }
+  } else erreurs.push('ID TdB Manager manquant');
 
   btn.disabled=false; btn.innerHTML='Enregistrer le CA';
-  if (erreurs.length&&!succes.length){showToast('❌ '+erreurs.join(' | '),'error');return;}
+  if (!caOk){showToast('❌ '+erreurs.join(' | '),'error');return;}   // rien n'est vidé : on peut réessayer
   logAction('vente', `CA enregistré — ${esc(magasin)}`, `${employe} · ${total > 0 ? total.toFixed(2)+' € TTC' : 'heures seulement'} · ${dateFR}`);
 
   // ── Afficher la confirmation avec les chiffres soumis ──
-  const heuresDec2 = getHeuresDecimales(); // valeur avant reset
-  afficherConfirmationCA({ date: dateFR, magasin, employe, cb, esp, autre, total, heures: heuresDec2, horaires: getHorairesTexte() });
+  afficherConfirmationCA({ date: dateFR, magasin, employe, cb, esp, autre, total, heures: heuresDec, horaires: horairesTexte });
+  if (nbPhotosKo) showToast(`⚠️ CA enregistré, ${nbPhotosKo} photo(s) non envoyée(s) — appuyez de nouveau sur Enregistrer`,'error');
 
   // ── Remettre le formulaire à zéro ──
   ['m-cb','m-esp','m-autre'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
@@ -6261,13 +6374,12 @@ async function _doCA(date,magasin,employe,cb,esp,autre,total) {
   const btnP = document.getElementById('btn-add-plage'); if (btnP) btnP.textContent = 'Ajouter une pause';
   document.getElementById('heures-total-box').style.display = 'none';
   recalcTotal();
-  const next = new Date(date); next.setDate(next.getDate() + 1);
-  document.getElementById('ca-date').value = localDateStr(next);
-  document.getElementById('ca-pj-grid').innerHTML = '';
-  pjFiles.ca = [];
+  // Seules les photos envoyées quittent l'écran (null et non retirées : les boutons ✕ visent un indice fixe)
+  pjFiles.ca.forEach((pj, i) => { if (pj?.status==='done') { URL.revokeObjectURL(pj.objectUrl); pj.thumbEl.remove(); pjFiles.ca[i] = null; } });
 
   // ── Recharger le récap du jour ──
-  chargerRecapJour();
+  // (sauf photos à renvoyer : montants laissés vides pour que le nouvel envoi garde ceux qui viennent d'être écrits)
+  if (!nbPhotosKo) chargerRecapJour();
 }
 
 // ── Affichage confirmation CA après envoi ──
@@ -8960,7 +9072,8 @@ function confirmer(message, { ok = 'Confirmer', annuler = 'Annuler', danger = fa
     bNon.textContent = annuler; bOui.textContent = ok;
     const fermer = r => { document.removeEventListener('keydown', clavier); fond.remove(); resolve(r); };
     const clavier = e => { if (e.key === 'Escape') fermer(false); };
-    fond.addEventListener('click', e => { if (e.target === fond) fermer(false); else if (e.target.dataset.r) fermer(e.target.dataset.r === '1'); });
+    const ouvertA = Date.now();   // le 2e clic d'un double-clic ne doit pas refermer la fenêtre sans qu'on l'ait lue
+    fond.addEventListener('click', e => { if (e.target === fond) { if (Date.now() - ouvertA > 400) fermer(false); } else if (e.target.dataset.r) fermer(e.target.dataset.r === '1'); });
     document.addEventListener('keydown', clavier);
     document.body.appendChild(fond);
     bOui.focus();
@@ -9101,6 +9214,8 @@ let _kbdCible = null;      // input actuellement piloté
 let _kbdMode  = 'num';
 let _kbdMaj   = false;
 let _kbdAcc   = false;
+let _kbdRemplacer   = false;   // la 1re touche remplace la valeur déjà présente (« 1 » pré-rempli : taper 3 donne 3)
+let _kbdClicOuvrant = false;   // le clic qui suit l'appui d'ouverture (souris) ne doit pas refermer le clavier
 
 const KBD_NUM   = [['1','2','3'],['4','5','6'],['7','8','9'],[',','0','⌫']];
 const KBD_ALPHA = [
@@ -9131,7 +9246,7 @@ function kbdRender() {
   `<div class="kbd-row">
      <button class="kbd-key" onclick="kbdTaper('-')">-</button>
      <button class="kbd-key space" onclick="kbdTaper(' ')">espace</button>
-     <button class="kbd-key ok wide" onclick="kbdFermer()">OK</button>
+     <button class="kbd-key ok wide" onclick="kbdValider()">OK</button>
    </div>`;
 
   // Accents
@@ -9162,14 +9277,19 @@ function kbdTaper(t) {
   if (t === '⇧') { _kbdMaj = !_kbdMaj; kbdRender(); return; }
 
   let v = _kbdCible.value || '';
+  if (_kbdRemplacer && t !== '⌫') v = '';
+  _kbdRemplacer = false;
   if (t === '⌫') {
     v = v.slice(0, -1);
   } else {
     let car = t;
     if (_kbdMode === 'alpha' && _kbdMaj && /[a-zà-ÿ]/.test(t)) car = t.toUpperCase();
     // Une seule virgule décimale dans les champs numériques
-    if (car === ',' && v.includes(',')) return;
+    if (car === ',' && /[.,]/.test(v)) return;   // le point est l'écriture interne de la virgule
+    if (car === ',' && !v && _kbdCible.dataset.kbdNum === '1') v = '0';
     v += car;
+    // maxlength n'est appliqué par le navigateur qu'à la saisie native
+    if (_kbdCible.maxLength > 0 && v.length > _kbdCible.maxLength) return;
     if (_kbdMaj) { _kbdMaj = false; kbdRender(); }
     if (_kbdAcc) kbdToggleAccents();
   }
@@ -9190,6 +9310,8 @@ function kbdOuvrir(input, modeInit) {
   if (!input) return;
   // Retirer le focus visuel du champ précédent
   document.querySelectorAll('.kbd-focus').forEach(e => e.classList.remove('kbd-focus'));
+  // Seulement au changement de champ : kbdOuvrir est appelé plusieurs fois par appui
+  if (_kbdCible !== input) _kbdRemplacer = input.dataset.kbdNum === '1' && !!input.value;
   _kbdCible = input;
   input.classList.add('kbd-focus');
 
@@ -9217,6 +9339,13 @@ function kbdFermer() {
   document.body.classList.remove('kbd-open');
   document.querySelectorAll('.kbd-focus').forEach(e => e.classList.remove('kbd-focus'));
   _kbdCible = null;
+}
+
+// Touche OK : ferme le clavier et, sur l'écran de connexion, valide le PIN
+function kbdValider() {
+  const cible = _kbdCible;
+  kbdFermer();
+  if (cible?.id === 'login-pin' && cible.value) validerPin();
 }
 
 // Rend un input pilotable par le clavier intégré
@@ -9261,6 +9390,7 @@ function kbdAttacher(input, opts = {}) {
   const ouvrir = (e) => {
     e.preventDefault();          // pas de focus natif → pas de clavier système
     e.stopPropagation();
+    _kbdClicOuvrant = true;
     kbdOuvrir(input, opts.num ? 'num' : 'alpha');
   };
 
@@ -9324,7 +9454,10 @@ function kbdInit(racine = document) {
 }
 
 // Fermer si on touche ailleurs
+// (au toucher, aucun clic ne suit l'ouverture : l'appui suivant remet le drapeau à zéro)
+document.addEventListener('pointerdown', () => { _kbdClicOuvrant = false; }, true);
 document.addEventListener('click', e => {
+  if (_kbdClicOuvrant) { _kbdClicOuvrant = false; return; }
   if (!_kbdCible) return;
   if (e.target.closest('#kbd')) return;
   if (e.target === _kbdCible) return;

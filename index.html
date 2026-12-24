@@ -421,7 +421,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
       Clôture journée
       <button class="info-btn" onclick="showTooltip('ca')">i</button>
     </h3>
-    <div class="field"><label>Date de clôture</label><input type="date" id="ca-date"/></div>
+    <div class="field"><label>Date de clôture</label><input type="date" id="ca-date" onchange="chargerRecapJour()"/></div>
     <div class="row2f">
       <div class="field">
         <label>Magasin</label>
@@ -1273,9 +1273,9 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
         Configuration technique
       </h3>
       <p style="font-size:.78rem;color:var(--muted);margin-bottom:12px">Réservé aux managers et administrateurs.</p>
-      <div class="field"><label>ID TdB Manager</label><input type="text" id="cfg-tdb-id-vis" style="font-family:var(--font-num);font-size:.8rem"></div>
-      <div class="field"><label>ID Base de données</label><input type="text" id="cfg-db-id-vis" style="font-family:var(--font-num);font-size:.8rem"></div>
-      <div class="field" style="margin-bottom:0"><label>ID Dossier Drive</label><input type="text" id="cfg-drive-folder-vis" style="font-family:var(--font-num);font-size:.8rem"></div>
+      <div class="field"><label>ID TdB Manager</label><input type="text" id="cfg-tdb-id-vis" readonly style="opacity:.7;font-family:var(--font-num);font-size:.8rem"></div>
+      <div class="field"><label>ID Base de données</label><input type="text" id="cfg-db-id-vis" readonly style="opacity:.7;font-family:var(--font-num);font-size:.8rem"></div>
+      <div class="field" style="margin-bottom:0"><label>ID Dossier Drive</label><input type="text" id="cfg-drive-folder-vis" readonly style="opacity:.7;font-family:var(--font-num);font-size:.8rem"></div>
     </div>
   </div>
 
@@ -1392,7 +1392,7 @@ document.write('<script src="./app.js?v=' + APP_VERSION + '"><\/script>');
   <div id="kbd-num" style="display:block">
     <div id="kbd-num-wrap">
       <div id="kbd-num-pad"></div>
-      <div id="kbd-num-side"><button class="kbd-key ok" onclick="kbdFermer()">OK</button></div>
+      <div id="kbd-num-side"><button class="kbd-key ok" onclick="kbdValider()">OK</button></div>
     </div>
   </div>
   <div id="kbd-alpha" style="display:none"></div>
