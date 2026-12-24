@@ -1032,6 +1032,9 @@ body.light-mode .kbd-key.ok,body.light-mode .kbd-key.shift.on,body.light-mode .j
 /* ── Aucun texte sous 11 px ── */
 .bnav-item,body.landscape-mode .bnav-item,.stock-badge,.log-ts,.version-lien,.pied-voltis,.notes-actuelle,
 .top10-rank,.top10-source,.filtre-btn .fcnt,.jour-toggle-name,.pj-thumb .pj-name,.scroll-hint{font-size:.7rem}
+/* Menu latéral du mode paysage (76 px) : « Fin journée » tient sur une ligne, l'icône n'est jamais écrasée */
+.bnav-item svg{flex-shrink:0}
+body.landscape-mode .bnav-item{font-size:.69rem;letter-spacing:-.01em;padding-left:0;padding-right:0;text-align:center;white-space:nowrap}
 .header-signature{font-size:.69rem;letter-spacing:0;text-transform:none}
 .top10-prix,.top10-stock,.top10-ventes,body.landscape-mode .top10-prix{font-size:.75rem}
 .top10-nom,body.landscape-mode .top10-nom{font-size:.84rem}
@@ -1077,7 +1080,9 @@ body.light-mode .kbd-key.ok,body.light-mode .kbd-key.shift.on,body.light-mode .j
 }
 
 /* ── Stocks sur téléphone : le statut reste visible sans défiler ── */
+.stock-quotite{display:none}   /* remplace la colonne « Quotité » masquée ci-dessous */
 @media (max-width:600px){
+  .stock-quotite{display:block;font-size:.74rem;font-weight:400;color:var(--muted)}
   #stock-table :is(th,td):not([colspan]):is(:nth-child(2),:nth-child(3),:nth-child(5),:nth-child(7)){display:none}
 }
 

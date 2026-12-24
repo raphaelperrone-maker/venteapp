@@ -2972,6 +2972,11 @@ async function logAction(type, action, detail = '') {
   }
 }
 
+// Avant la V2.8, les logs étaient enregistrés déjà échappés (« d&#39;Oscar ») : on retrouve le texte d'origine.
+// &amp; en dernier, sinon « &amp;lt; » serait décodé deux fois. L'affichage repasse ensuite par esc().
+function decoderEntites(v) {
+  return String(v ?? '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
 async function chargerLogs() {
   const tdbId = getConfig('cfg-tdb-id');
   if (!tdbId) { showToast('ID TdB non configuré','error'); return; }
@@ -2980,7 +2985,7 @@ async function chargerLogs() {
   try {
     const rows = await sheetsGet(tdbId, '📋 Logs!A2:F');
     // Inverser pour avoir les plus récents en premier
-    logsCache = rows.filter(r => r[0]).reverse();
+    logsCache = rows.filter(r => r[0]).map(r => r.map(decoderEntites)).reverse();
     renderLogs();
     showToast(`✅ ${logsCache.length} entrées`,'success');
   } catch(e) {
@@ -5444,7 +5449,6 @@ Cette action est irréversible.`)) return;
     // Vider la ligne sans décaler les autres : une seule écriture, donc aucune perte si elle échoue
     await sheetsPut(tdbId, `Suivi collaborateurs!A${rowIdx}:L${rowIdx}`, [Array(12).fill('')]);
 
-    // esc() conservé ici : l'écran Logs affiche le détail sans l'échapper
     logAction('delete', 'Entrée Suivi supprimée', `${nomComplet} · ${date} · ligne ${rowIdx}`);
     showToast(`🗑️ Entrée supprimée (${nomComplet} — ${date})`, 'success');
 
@@ -8248,7 +8252,7 @@ function afficherTableauStocks(magasin) {
     const pTTC = prod.prixTTC ? prod.prixTTC.toLocaleString('fr-FR',{minimumFractionDigits:2})+' €' : '—';
 
     return `<tr>
-      <td style="font-weight:600">${esc(prod.nom)}</td>
+      <td style="font-weight:600">${esc(prod.nom)}${prod.quotite && normNom(prod.quotite) !== 'unite' ? `<span class="stock-quotite">par ${esc(prod.quotite.toLowerCase())}</span>` : ''}</td>
       <td style="color:var(--muted)">${esc(prod.type)}</td>
       <td style="color:var(--muted);text-align:center">${esc(prod.quotite)}</td>
       <td style="text-align:center;font-family:var(--font-num);font-weight:600;color:${stockActuel===null?'var(--muted)':stockActuel<=0?'var(--danger)':'var(--text)'}">

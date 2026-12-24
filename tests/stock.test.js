@@ -204,6 +204,9 @@ const stocks = async () => {
   });
 
   await partie('Mobile', { role: 'admin', largeur: 390 }, async b => {
+    await b.ecran('stock'); await valeur(b, '#stock-magasin', LAVANDE); await pause(b);
+    const unites = await b.page.evaluate(() => [...document.querySelectorAll('#stock-table .stock-quotite')].filter(e => e.offsetHeight).map(e => e.closest('td').innerText));
+    check('Stocks sur téléphone : un produit au poids est signalé', unites.length === 1 && /Nougat[^]*par kg/.test(unites[0]), unites);
     await b.ecran('stock');
     await valeur(b, '#stock-magasin', LAVANDE); await pause(b);
     const d = await b.page.evaluate(() => { const c = document.querySelector('#stock-tbody .stock-badge').getBoundingClientRect(); return { droite: c.right, ecran: innerWidth }; });

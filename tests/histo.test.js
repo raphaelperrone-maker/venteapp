@@ -289,8 +289,11 @@ const stock = (b, p, m) => num(b.sheets[S].find(r => r[0] === p && r[1] === m)[6
     for (let i = 0; i < 2100; i++) l.push([`${i < 2050 ? '01/12/2026' : '09/12/2026'} 09:00:00`, 'T001', 'Alice Martin', 'vente', `Action ${i}`, 'Détail']);
     l.push(['10/12/2026 09:30:00', '', '', 'edit', 'Sans matricule']);            // ligne courte
     l.push(['10/12/2026 10:00:00', 'T001', '<i>Nom</i>', 'x" onclick="1', '<img src=x onerror="window.PIRATE=1">', '<b>détail</b>']);
+    l.push(['10/12/2026 10:01:00', 'T001', 'Alice', 'edit', 'CA — Chaudron d&#39;Oscar', '&lt;b&gt; &amp;amp;']);   // écrit par une ancienne version
     await b.ecran('tdb');
     await b.page.evaluate(() => switchTdbTab('logs')); await b.page.waitForTimeout(900);
+    const ancien = await b.page.evaluate(() => document.querySelector('#logs-container .log-row').innerText);
+    check('Logs : une ancienne entrée échappée retrouve son texte', ancien.includes("Chaudron d'Oscar") && ancien.includes('<b> &amp;'), ancien);
     const html = await b.page.evaluate(() => document.getElementById('logs-container').innerHTML);
     check('Logs : les plus récents apparaissent au-delà de 2000 entrées', html.includes('Action 2099'), html.slice(0, 200));
     check('Logs : contenu affiché comme du texte', await b.page.evaluate(() => { const c = document.getElementById('logs-container'); return !window.PIRATE && c.textContent.includes('<b>détail</b>') && !c.querySelector('b, i, .log-action img, [onclick]'); }));
