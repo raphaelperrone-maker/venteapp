@@ -1109,3 +1109,15 @@ body.light-mode .kbd-key.ok,body.light-mode .kbd-key.shift.on,body.light-mode .j
 body.landscape-mode #vente-col-main .ligne-saisie .field input[id^="pht-"]{min-width:0;width:100%;padding-left:6px;padding-right:6px;text-align:center}
 body.landscape-mode #vente-col-main .ligne-produit .row2.ligne-saisie{grid-template-columns:1fr 1fr}
 body.landscape-mode #vente-col-main .ligne-saisie .field:first-child{grid-column:1/-1}
+/* ── Téléphone : éditeur de planning (un jour par ligne) et tableau des stocks ── */
+/* !important : ces tailles sont en style en ligne dans afficherEditeur */
+@media (max-width:700px){
+  .planning-edit-row{grid-template-columns:1fr;gap:8px}
+  .planning-edit-row > div{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center}
+  .planning-edit-row > div > div{font-size:.72rem!important;margin-bottom:0!important}
+  .planning-edit-row select{font-size:16px!important;padding:8px!important;margin-bottom:0!important}
+}
+/* Type, Quotité, HT et TTC masqués pour que Stock, Seuil et Statut tiennent à l'écran */
+@media (max-width:600px){
+  #stock-table :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(5),:nth-child(6)){display:none}
+}

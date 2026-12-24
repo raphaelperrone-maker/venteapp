@@ -1277,6 +1277,9 @@ function switchPlanningTab(tab) {
   // Fermer l'éditeur si on change d'onglet
   const editeur = document.getElementById('planning-editeur');
   if (editeur) editeur.style.display = 'none';
+  const dates = getDatesSeamaine(getLundiSemaine(tab === 'next' ? 1 : 0));
+  document.getElementById('planning-semaine-label').textContent =
+    `Semaine du ${formatDateCourt(dates[0])} au ${formatDateCourt(dates[6])}`;
   if (tab==='next' && !planningNextData) chargerPlanningTab('next');
 }
 
@@ -1285,17 +1288,23 @@ function switchPlanningTab(tab) {
 
 // ── Chargement principal ──
 async function chargerPlanning() {
-  const lundi = getLundiSemaine(0);
-  const dates = getDatesSeamaine(lundi);
   // Purge des dispos si on a changé de semaine (tous les jours, tous les utilisateurs)
   await purgerDisposSiNouvelleSemaine();
   // Rotation du planning si la semaine a changé (n'importe quel jour, écriture par un manager)
   await verifierRotation();
-  document.getElementById('planning-semaine-label').textContent =
-    `Semaine du ${formatDateCourt(dates[0])} au ${formatDateCourt(dates[6])}`;
   await chargerPlanningTab('current');
+  planningNextData = null;   // « Actualiser » doit aussi relire la semaine suivante
   // Initialiser les boutons manager via switchPlanningTab
   switchPlanningTab(currentPlanningTab || 'current');
+}
+
+// Ce nom du planning est-il l'utilisateur connecté ? Nom complet (ordre indifférent)
+// ou prénom seul — jamais un collègue qui a simplement le même prénom.
+function estMoiPlanning(nom) {
+  const monNom = utilisateurConnecte?.nomComplet || '';
+  if (!monNom || !normNom(nom)) return false;
+  return normNomComplet(nom) === normNomComplet(monNom) ||
+         normNom(nom) === normNom(utilisateurConnecte.prenom || monNom.split(' ')[0]);
 }
 
 async function chargerPlanningTab(tab) {
@@ -1322,7 +1331,6 @@ async function chargerPlanningTab(tab) {
     }
 
     const dataRows = allRows.slice(1);
-    const monNom = utilisateurConnecte?.nomComplet || '';
     const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
 
     let planning = dataRows
@@ -1336,6 +1344,13 @@ async function chargerPlanningTab(tab) {
       // l'éditeur (« Modifier le planning ») pour que le manager puisse l'affecter.
       .filter(p => p.jours.some(j => j));
 
+    // 🔐 Restreindre au périmètre autorisé (les managers restreints ne voient
+    //    que leurs magasins ; les non-managers gardent la vue complète pour
+    //    connaître les plannings de leurs collègues). Avant la mise en mémoire : l'export PDF s'en sert.
+    if (isManager() && !aAccesTousMagasins()) {
+      planning = planning.filter(p => peutVoirMagasin(p.magasin));
+    }
+
     if (tab==='current') planningCurrentData = planning;
     else planningNextData = planning;
 
@@ -1344,20 +1359,10 @@ async function chargerPlanningTab(tab) {
       return;
     }
 
-    // 🔐 Restreindre au périmètre autorisé (les managers restreints ne voient
-    //    que leurs magasins ; les non-managers gardent la vue complète pour
-    //    connaître les plannings de leurs collègues)
-    if (isManager() && !aAccesTousMagasins()) {
-      planning = planning.filter(p => peutVoirMagasin(p.magasin));
-    }
-
     // Construire l'affichage avec dates
     container.innerHTML = planning.map(p => {
       const estMonMagasin = p.jours.some(j =>
-        (j||'').split('|').some(n => {
-          const nNorm = normNom(n.trim());
-          return nNorm && (nNorm === normNom(monNom) || normNom(monNom).includes(nNorm) || nNorm.includes(normNom(monNom.split(' ')[0])));
-        })
+        (j||'').split('|').some(n => estMoiPlanning(n))
       );
       return `<div class="planning-row ${estMonMagasin?'moi':''}">
         <div class="planning-magasin">${icone('magasin')}<span>${esc(p.magasin)}</span></div>
@@ -1367,12 +1372,7 @@ async function chargerPlanningTab(tab) {
             // La case peut contenir "Prénom Nom" ou "Prénom1|Prénom2" (séparés par pipe dans le sheet)
             // Splitter par | pour récupérer les 2 collaborateurs
             const nomsCellule = employe ? employe.split('|').map(n=>n.trim()).filter(Boolean) : [];
-            const estMoi = nomsCellule.some(n => {
-              const nNorm = normNom(n);
-              return nNorm === normNom(monNom) ||
-                     normNom(monNom).includes(nNorm) ||
-                     nNorm.includes(normNom(monNom.split(' ')[0]));
-            });
+            const estMoi = nomsCellule.some(estMoiPlanning);
             // "Pierre Dupont" → "Pierre D."
             const fmtNom = n => {
               const parts = n.trim().split(' ');
@@ -1382,7 +1382,7 @@ async function chargerPlanningTab(tab) {
               <div class="jour-label">${JOURS_COURT[i]}</div>
               <div class="jour-date">${formatDateCourt(dates[i])}</div>
               ${nomsCellule.length > 0 ? `<div class="jour-staff ${estMoi?'moi-style':''}">
-                ${nomsCellule.map((n,idx) => `<span class="${idx===0?'staff-1':'staff-2'}">${fmtNom(n)}</span>`).join('')}
+                ${nomsCellule.map((n,idx) => `<span class="${idx===0?'staff-1':'staff-2'}">${esc(fmtNom(n))}</span>`).join('')}
               </div>` : ''}
             </div>`;
           }).join('')}
@@ -1418,13 +1418,12 @@ async function chargerDisponibilites() {
 
     container.innerHTML = `<div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">${dispos.length} réponse(s) reçue(s) :</div>` +
       dispos.map(r=>`<div style="background:var(--surface);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:.78rem">
-        <strong>${r[1]||'—'}</strong> — ${r[2]||'—'}<br>
-        <span style="color:var(--accent)">${r[3]||'—'}</span>
+        <strong>${esc(r[1]||'—')}</strong> — ${esc(r[2]||'—')}<br>
+        <span style="color:var(--accent)">${esc(r[3]||'—')}</span>
       </div>`).join('');
 
     // Stocker pour la génération
     window._dispos = dispos;
-    document.getElementById('planning-editeur').style.display='block';
   } catch(e) { container.innerHTML=`<p style="color:var(--danger)">${esc(e.message)}</p>`; }
 }
 
@@ -1504,14 +1503,11 @@ async function _editerPlanningExistant(tab) {
   try {
     showToast('⏳ Chargement…','info');
 
-    // 1. Charger les collabs si pas encore fait (pour les selects)
-    if (!collaborateurs.length) await chargerCollaborateurs();
-
-    // 2. Lire le planning depuis le sheet
+    // 1. Lire le planning depuis le sheet
     // Grille d'une autre semaine (périmée) → ignorée : l'éditeur part d'une grille vierge
     const vals = await lireGrilleSemaine(tdbId, tab);
 
-    // 3. Reconstruire la grille
+    // 2. Reconstruire la grille
     const grille = {};
     const magasins = [];
     const dataRows = vals.length > 1 ? vals.slice(1) : vals; // skip header si présent
@@ -1535,10 +1531,7 @@ async function _editerPlanningExistant(tab) {
 
     planningEditData = grille;
 
-    // 4. Noms pour les selects = tous les collaborateurs
-    window._dispos = collaborateurs.map(c => ['', c.nomComplet, '', '']);
-
-    // 5. Label et bouton
+    // 3. Label et bouton
     const label = document.getElementById('editeur-label');
     if (label) label.textContent = tab === 'current'
       ? 'Planning en cours — modifiez puis sauvegardez'
@@ -1546,7 +1539,7 @@ async function _editerPlanningExistant(tab) {
     const btnPublier = document.getElementById('btn-publier');
     if (btnPublier) btnPublier.textContent = tab === 'current' ? 'Sauvegarder' : 'Publier S+1';
 
-    // 6. Afficher l'éditeur avec les bonnes dates
+    // 4. Afficher l'éditeur avec les bonnes dates
     await afficherEditeur(grille, magasins, tab);
     showToast('✅ Prêt à modifier','success');
 
@@ -1555,6 +1548,7 @@ async function _editerPlanningExistant(tab) {
 
 function annulerEdition() {
   document.getElementById('planning-editeur').style.display = 'none';
+  document.getElementById('planning-edit-container').innerHTML = '';
   planningEditData = {};
 }
 
@@ -1563,14 +1557,17 @@ async function afficherEditeur(grille, magasins, tab='next') {
   const lundi = getLundiSemaine(tab === 'current' ? 0 : 1);
   const dates = getDatesSeamaine(lundi);
   const editContainer = document.getElementById('planning-edit-container');
-  // Noms depuis _dispos OU depuis collaborateurs directement
-  let allNoms = (window._dispos||[]).map(r=>r[1]).filter(Boolean);
-  if (!allNoms.length && collaborateurs.length) {
-    allNoms = collaborateurs.map(c=>c.nomComplet).filter(Boolean);
-  }
+  // Toute l'équipe, plus les noms des dispos reçues, sans doublon
+  if (!collaborateurs.length) await chargerCollaborateurs();
+  const allNoms = [];
+  [...collaborateurs.map(c=>c.nomComplet), ...(window._dispos||[]).map(r=>r[1])].filter(Boolean).forEach(n => {
+    if (!allNoms.some(x => normNomComplet(x) === normNomComplet(n))) allNoms.push(n);
+  });
+  const alerteEquipe = collaborateurs.length ? '' :
+    `<p style="color:var(--danger);font-size:.78rem;margin-bottom:8px">Liste des collaborateurs indisponible — seuls les noms des disponibilités reçues sont proposés.</p>`;
 
   // magasins = liste des magasins (clés de grille)
-  editContainer.innerHTML = magasins.map(mag => {
+  editContainer.innerHTML = alerteEquipe + magasins.map(mag => {
     const joursGrille = grille[mag] || Array(7).fill('');
     return `<div style="margin-bottom:14px;background:var(--surface);border-radius:10px;padding:10px">
       <div class="planning-edit-magasin">${icone('magasin')}<span>${esc(mag)}</span></div>
@@ -1592,17 +1589,19 @@ async function afficherEditeur(grille, magasins, tab='next') {
           const mkOpt = (n,match) => {
             const p=n.split(' ');
             const label=p[0]+(p.length>1?' '+p[p.length-1][0]+'.':'');
-            return `<option value="${n}" ${normNom(n)===normNom(match)?'selected':''}>${label}</option>`;
+            return `<option value="${esc(n)}" ${normNom(n)===normNom(match)?'selected':''}>${esc(label)}</option>`;
           };
+          // Personne publiée mais retirée de la liste : proposée quand même, sinon la case semblait vide
+          const nomsPour = match => match && !allNoms.some(n => normNom(n)===normNom(match)) ? [...allNoms, match] : allNoms;
           return `<div>
             <div style="font-size:.58rem;color:var(--muted);text-align:center;margin-bottom:3px">${JOURS_COURT[i]}<br><span style="font-family:var(--font-num)">${formatDateCourt(dates[i])}</span></div>
             <select onchange="updatePlanningEdit(${JSON.stringify(mag).replace(/"/g,'&quot;')},${i},this.value,0)" style="width:100%;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:2px;font-size:.58rem;margin-bottom:2px;outline:none">
               <option value="">—</option>
-              ${allNoms.map(n=>mkOpt(n,match1)).join('')}
+              ${nomsPour(match1).map(n=>mkOpt(n,match1)).join('')}
             </select>
             <select onchange="updatePlanningEdit(${JSON.stringify(mag).replace(/"/g,'&quot;')},${i},this.value,1)" style="width:100%;background:var(--card);border:1px solid var(--border);color:var(--accent2);border-radius:5px;padding:2px;font-size:.58rem;outline:none">
               <option value="">—</option>
-              ${allNoms.map(n=>mkOpt(n,match2)).join('')}
+              ${nomsPour(match2).map(n=>mkOpt(n,match2)).join('')}
             </select>
           </div>`;
         }).join('')}
@@ -1625,6 +1624,21 @@ function updatePlanningEdit(magasin, jourIndex, nom, slot) {
 async function publierPlanning() {
   const tdbId = getConfig('cfg-tdb-id');
   if (!tdbId || !Object.keys(planningEditData).length) { showToast('⚠️ Rien à publier','error'); return; }
+
+  // Même personne dans plusieurs magasins le même jour : prévenir, sans bloquer
+  const doublons = [];
+  JOURS_COURT.forEach((jour, i) => {
+    const affectations = {};
+    Object.entries(planningEditData).forEach(([mag, jours]) => (jours[i]||'').split('|').forEach(n => {
+      const cle = normNomComplet(n);
+      if (!cle) return;
+      if (!affectations[cle]) affectations[cle] = { nom: n.trim(), mags: new Set() };
+      affectations[cle].mags.add(mag);
+    }));
+    Object.values(affectations).filter(a => a.mags.size > 1)
+      .forEach(a => doublons.push(`${jour} : ${a.nom} (${[...a.mags].join(', ')})`));
+  });
+  if (doublons.length && !await confirmer('Même personne dans plusieurs magasins le même jour :\n' + doublons.join('\n'), { ok:'Publier quand même' })) return;
 
   demanderToken(async () => {
     try {
@@ -1650,13 +1664,11 @@ async function publierPlanning() {
       const msg = isCurrentTab ? 'Planning en cours mis à jour !' : 'Planning S+1 publié !';
       showToast(msg,'success');
 
-      // Invalider le cache
-      const cleP = 'planning_vu_' + utilisateurConnecte?.matricule;
-      localStorage.removeItem(cleP);
+      // Ne pas annoncer à l'auteur son propre planning
+      localStorage.removeItem(clePlanningVu());
 
       // Fermer l'éditeur et recharger
-      document.getElementById('planning-editeur').style.display = 'none';
-      planningEditData = {};
+      annulerEdition();
       if (isCurrentTab) {
         planningCurrentData = null;
         chargerPlanningTab('current');
@@ -4419,6 +4431,7 @@ async function ouvrirCommandeStock() {
   document.getElementById('zone-commande').style.display = 'block';
   document.getElementById('zone-etat-stocks').style.display = 'none';
   document.getElementById('zone-transfert').style.display = 'none';
+  document.getElementById('zone-commandes-manager').style.display = 'none';
 
   const lignesDiv = document.getElementById('commande-lignes');
   lignesDiv.innerHTML = '<div style="text-align:center;color:var(--muted);padding:20px"><div class="spinner"></div></div>';
@@ -4450,6 +4463,9 @@ async function ouvrirCommandeStock() {
 
     // Charger le catalogue pour avoir Prix HT
     const catalogueRaw = await sheetsGet(dbId, 'Produit (à mettre à jour)!A2:K2000');
+
+    // Magasin changé pendant le chargement : ne pas proposer les lignes de l'ancien
+    if (document.getElementById('stock-magasin').value !== magasin) return;
 
     commandeData = [];
 
@@ -4484,8 +4500,8 @@ async function ouvrirCommandeStock() {
       <div style="background:var(--surface);border-radius:8px;padding:10px;margin-bottom:8px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <div>
-            <div style="font-weight:600;font-size:.85rem">${c.produit}</div>
-            <div style="font-size:.72rem;color:var(--muted)">${c.type} — ${c.quotite}</div>
+            <div style="font-weight:600;font-size:.85rem">${esc(c.produit)}</div>
+            <div style="font-size:.72rem;color:var(--muted)">${esc(c.type)} — ${esc(c.quotite)}</div>
           </div>
           <div style="text-align:right;font-size:.72rem;color:var(--muted)">
             Stock: <b style="color:var(--text)">${c.stockActuel}</b><br>
@@ -4521,6 +4537,8 @@ async function envoyerCommande() {
 
   if (!lignesCommande.length) { showToast('⚠️ Aucune quantité saisie', 'error'); return; }
 
+  const btn = document.getElementById('btn-envoyer-commande');
+  btn.disabled = true;   // un double appui enregistrait la demande deux fois
   try {
     showToast('⏳ Envoi de la commande…', 'info');
     const now = new Date().toLocaleDateString('fr-FR');
@@ -4547,6 +4565,7 @@ async function envoyerCommande() {
     logAction('edit', `Commande de stock envoyée`, `${esc(magasin)} · ${lignesCommande.length} produit(s) : ${lignesCommande.map(c=>c.produit+' ×'+c.qteCommande).join(', ')}`);
     fermerCommande();
   } catch(e) { showToast('❌ ' + e.message, 'error'); }
+  finally { btn.disabled = false; }
 }
 
 // ── Manager : charger et afficher les commandes ──
@@ -4557,8 +4576,9 @@ async function chargerCommandesManager() {
 
   try {
     const rows = await sheetsGet(tdbId, 'Commande de stock!A2:O');
-    toutesCommandes = rows.filter(r => r[0]).map((r, idx) => ({
-      rowIdx: idx + 2, // ligne dans le sheet (1-indexed, +1 header)
+    // Vrai n° de ligne mémorisé AVANT filtrage (sinon une ligne vide décale tout)
+    toutesCommandes = rows.map((r, idx) => ({ r, rowIdx: idx + 2 })).filter(({ r }) => r[0]).map(({ r, rowIdx }) => ({
+      rowIdx, // ligne dans le sheet (1-indexed, +1 header)
       produit:    (r[0]||'').trim(),
       magasin:    (r[1]||'').trim(),
       collab:     (r[2]||'').trim(),
@@ -4605,10 +4625,10 @@ function afficherCommandesFiltrees() {
   div.innerHTML = Object.entries(parMagasin).map(([mag, cmds]) => `
     <div style="background:var(--surface);border-radius:10px;padding:10px;margin-bottom:10px">
       <div style="font-weight:600;font-size:.82rem;margin-bottom:6px;color:var(--accent)">${esc(mag)}</div>
-      <div style="font-size:.72rem;color:var(--muted);margin-bottom:8px">Par ${cmds[0].collab} — ${cmds[0].date}</div>
+      <div style="font-size:.72rem;color:var(--muted);margin-bottom:8px">Par ${esc(cmds[0].collab)} — ${esc(cmds[0].date)}</div>
       ${cmds.map(c => `
         <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:.78rem">
-          <span>${c.produit}</span>
+          <span>${esc(c.produit)}</span>
           <span style="color:var(--muted)">Stock: ${c.stockActuel} | Demandé: <b style="color:var(--accent)">${c.stockDemande} ${c.quotite==='Kilogramme'?'kg':'u'}</b></span>
         </div>
       `).join('')}
@@ -4647,10 +4667,18 @@ function modifierCommande(magasin) {
   _ouvrirTransfertDepuisCommande(magasin, cmds, 'modifier');
 }
 
-function _ouvrirTransfertDepuisCommande(magasin, cmds, mode) {
+async function _ouvrirTransfertDepuisCommande(magasin, cmds, mode) {
+  // Aucun magasin choisi sur l'écran : le catalogue n'a pas encore été chargé
+  if (!catalogueStocks.length) {
+    try { await chargerCatalogueStocks(); }
+    catch(e) { showToast('❌ Catalogue indisponible : ' + e.message, 'error'); return; }
+  }
+
   // Fermer la zone commandes et ouvrir le transfert pré-rempli
   document.getElementById('zone-transfert').style.display = 'block';
   document.getElementById('zone-commandes-manager').style.display = 'none';
+  document.getElementById('zone-etat-stocks').style.display = 'none';
+  fermerCommande();
 
   // Pré-remplir destination
   const dest = document.getElementById('transfert-dest');
@@ -4661,18 +4689,23 @@ function _ouvrirTransfertDepuisCommande(magasin, cmds, mode) {
   window._commandeEnCours = { cmds, magasin, mode };
 
   // Ajouter une ligne par produit commandé
+  const absents = [];
   cmds.forEach(c => {
     ajouterLigneTransfert();
     const lignesTransfert = document.querySelectorAll('#transfert-lignes > div');
-    const derniere = lignes[lignes.length - 1];
+    const derniere = lignesTransfert[lignesTransfert.length - 1];
     if (!derniere) return;
     const selProd = derniere.querySelector('select');
-    const inputQte = derniere.querySelector('input[type="number"]');
-    if (selProd) { selProd.value = c.produit; }
+    const inputQte = derniere.querySelector('.stock-input');
+    if (selProd) {
+      selProd.value = catalogueStocks.find(p => normNom(p.nom) === normNom(c.produit))?.nom || '';
+      if (!selProd.value) absents.push(c.produit);
+    }
     if (inputQte) { inputQte.value = c.stockDemande; }
   });
 
-  showToast('🔄 Transfert pré-rempli — choisissez le magasin source et validez', 'info', 5000);
+  if (absents.length) showToast('⚠️ À choisir à la main (absent du catalogue chargé) : ' + absents.join(', '), 'error', 5000);
+  else showToast('🔄 Transfert pré-rempli — choisissez le magasin source et validez', 'info', 5000);
   document.getElementById('zone-transfert').scrollIntoView({behavior:'smooth'});
 }
 
@@ -8139,7 +8172,7 @@ function remplirSelectsStock() {
     if (!sel) return;
     const cur = sel.value;
     sel.innerHTML = '<option value="">— Choisir —</option>' +
-      magasinsList.map(m=>`<option value="${m}"${m===cur?' selected':''}>${m}</option>`).join('');
+      magasinsList.map(m=>`<option value="${esc(m)}"${m===cur?' selected':''}>${esc(m)}</option>`).join('');
   });
   // Pré-sélectionner le magasin principal
   const mag = utilisateurConnecte?.magasinPrincipal || '';
@@ -8149,11 +8182,24 @@ function remplirSelectsStock() {
   }
 }
 
+// Catalogue proposé dans l'écran Stocks (état, transferts)
+async function chargerCatalogueStocks() {
+  const rawProd = await sheetsGet(getConfig('cfg-db-id'), "Produit (à mettre à jour)!A2:K2000");
+  catalogueStocks = rawProd.filter(r=>r[0]).map(r => ({
+    nom: (r[0]||'').trim(),
+    type: (r[1]||'').trim(),
+    quotite: (r[2]||'').trim(),
+    tva: parseFloat(r[3]) || 0.2,
+    prixHT: parseFR(r[4]),
+    prixTTC: parseFR(r[5]),
+    seuil: parseFR(r[6]) || 0
+  }));
+}
+
 // Charger les stocks depuis le sheet
 async function chargerStocks() {
   const magasin = document.getElementById('stock-magasin')?.value;
   const tdbId = getConfig('cfg-tdb-id');
-  const dbId = getConfig('cfg-db-id');
   const tbody = document.getElementById('stock-tbody');
 
   // Remplir les selects si pas encore fait
@@ -8169,20 +8215,12 @@ async function chargerStocks() {
 
   try {
     // 1. Charger le catalogue produits depuis BDD
-    const rawProd = await sheetsGet(dbId, "Produit (à mettre à jour)!A2:K2000");
-    catalogueStocks = rawProd.filter(r=>r[0]).map(r => ({
-      nom: (r[0]||'').trim(),
-      type: (r[1]||'').trim(),
-      quotite: (r[2]||'').trim(),
-      tva: parseFloat(r[3]) || 0.2,
-      prixHT: parseFR(r[4]),
-      prixTTC: parseFR(r[5]),
-      seuil: parseFR(r[6]) || 0
-    }));
+    await chargerCatalogueStocks();
 
     // 2. Charger les stocks existants depuis 📦 Stock Global
     stocksData = (await sheetsGet(tdbId, "📦 Stock Global!A3:L")).filter(r=>r[0]&&r[1]);
-    const existants = stocksData;
+    // Magasin changé pendant le chargement : l'autre appel affichera le bon
+    if (document.getElementById('stock-magasin').value !== magasin) return;
 
     // 3. Construire les filtres type
     const types = [...new Set(catalogueStocks.map(p=>p.type).filter(Boolean))].sort();
@@ -8245,9 +8283,9 @@ function afficherTableauStocks(magasin) {
     const pTTC = prod.prixTTC ? prod.prixTTC.toLocaleString('fr-FR',{minimumFractionDigits:2})+' €' : '—';
 
     return `<tr>
-      <td style="font-weight:600">${prod.nom}</td>
-      <td style="color:var(--muted)">${prod.type}</td>
-      <td style="color:var(--muted);text-align:center">${prod.quotite}</td>
+      <td style="font-weight:600">${esc(prod.nom)}</td>
+      <td style="color:var(--muted)">${esc(prod.type)}</td>
+      <td style="color:var(--muted);text-align:center">${esc(prod.quotite)}</td>
       <td style="text-align:center;font-family:var(--font-num);font-weight:600;color:${stockActuel===null?'var(--muted)':stockActuel<=0?'var(--danger)':'var(--text)'}">
         ${stockActuel===null ? '—' : stockActuel}
       </td>
@@ -8259,18 +8297,30 @@ function afficherTableauStocks(magasin) {
   }).join('');
 }
 
+// Réécrit un bloc de lignes SANS vider d'abord : effacer puis écrire faisait tout perdre
+// si le réseau coupait entre les deux. Une seule écriture : les lignes sont complétées par des
+// cellules vides (l'API n'écrase que les cellules envoyées), y compris sur le surplus de l'ancien bloc.
+async function ecrirePuisTronquer(id, onglet, ligne1, derniereCol, lignes, nbAvant) {
+  const nbCols = derniereCol.charCodeAt(0) - 64;
+  const nb = Math.max(lignes.length, nbAvant);
+  if (nb) await sheetsPut(id, `${onglet}!A${ligne1}`, grillePleine(lignes, nb, nbCols));
+}
+
 // ── État des stocks ──
 function toggleEtatStocks() {
   const zone = document.getElementById('zone-etat-stocks');
   const visible = zone.style.display !== 'none';
   zone.style.display = visible ? 'none' : 'block';
   document.getElementById('zone-transfert').style.display = 'none';
+  document.getElementById('zone-commandes-manager').style.display = 'none';
+  fermerCommande();
   if (!visible) remplirEtatStocks();
 }
 
 function remplirEtatStocks() {
   const tbody  = document.getElementById('etat-tbody');
   const magasin = document.getElementById('stock-magasin')?.value || '';
+  tbody.dataset.magasin = magasin;
   if (!catalogueStocks.length) {
     tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">Choisissez un magasin</td></tr>';
     return;
@@ -8301,8 +8351,8 @@ function remplirEtatStocks() {
       ? 'border-color:rgba(91,143,249,.4);background:rgba(91,143,249,.06)'
       : '';
     return `<tr>
-      <td style="font-weight:600">${prod.nom}</td>
-      <td style="color:var(--muted)">${prod.type}</td>
+      <td style="font-weight:600">${esc(prod.nom)}</td>
+      <td style="color:var(--muted)">${esc(prod.type)}</td>
       <td style="text-align:center;font-family:var(--font-num)">${stockActuel===null?'—':stockActuel}</td>
       <td style="text-align:center"><input type="number" class="stock-input" id="etat-${i}" min="0" step="0.01" placeholder="0" value="${valeurInput}" style="${inputStyle}" oninput="this.style.borderColor='';this.style.background=''"></td>
     </tr>`;
@@ -8313,12 +8363,15 @@ async function envoyerEtatStocks() {
   const magasin = document.getElementById('stock-magasin')?.value;
   const tdbId = getConfig('cfg-tdb-id');
   if (!magasin || !tdbId) { showToast('⚠️ Magasin requis','error'); return; }
+  // Magasin changé mais tableau pas (encore) rechargé : ces quantités sont celles de l'ancien
+  if (document.getElementById('etat-tbody').dataset.magasin !== magasin) { showToast('⚠️ Tableau pas encore chargé pour ce magasin — touchez « Actualiser les stocks »','error'); return; }
 
   const lignesAEcrire = [];
   catalogueStocks.forEach((prod, i) => {
     const input = document.getElementById(`etat-${i}`);
     const val = input ? parseFloat(input.value) : null;
     if (val === null || isNaN(val) || input.value === '') return;
+    if (input.value === input.defaultValue) return; // non modifié : garder stock initial et total vendu
 
     const prixHT = prod.prixHT || 0;
     const valeurHT = val * prixHT;
@@ -8336,8 +8389,10 @@ async function envoyerEtatStocks() {
     ]);
   });
 
-  if (!lignesAEcrire.length) { showToast('⚠️ Aucune quantité saisie','error'); return; }
+  if (!lignesAEcrire.length) { showToast('⚠️ Aucune quantité modifiée','error'); return; }
 
+  const btn = document.getElementById('btn-envoyer-etat');
+  btn.disabled = true;
   demanderToken(async () => {
     try {
       showToast('⏳ Enregistrement…','info');
@@ -8345,20 +8400,18 @@ async function envoyerEtatStocks() {
       // Lire toutes les lignes existantes
       let existantes = await sheetsGet(tdbId, "📦 Stock Global!A3:L");
 
-      // Supprimer les lignes de ce magasin
-      const autresMagasins = existantes.filter(r => normNom(r[1]||'') !== normNom(magasin));
+      // Retirer seulement les lignes ressaisies : un champ vide = produit inchangé
+      const saisis = new Set(lignesAEcrire.map(l => normNom(l[0])));
+      const conservees = existantes.filter(r => normNom(r[1]||'') !== normNom(magasin) || !saisis.has(normNom(r[0]||'')));
 
-      // Réécrire : autres magasins + nouvelles lignes
-      const toutesLignes = [...autresMagasins, ...lignesAEcrire];
-
-      // Effacer puis réécrire
-      await sheetsClear(tdbId, "📦 Stock Global!A3:L500000");
-      if (toutesLignes.length) await sheetsPut(tdbId, "📦 Stock Global!A3", toutesLignes);
+      // Réécrire : lignes conservées + nouvelles lignes
+      await ecrirePuisTronquer(tdbId, '📦 Stock Global', 3, 'L', [...conservees, ...lignesAEcrire], existantes.length);
 
       showToast(`✅ ${lignesAEcrire.length} lignes enregistrées !`,'success');
       document.getElementById('zone-etat-stocks').style.display='none';
       chargerStocks(); // Rafraîchir
     } catch(e) { showToast('❌ '+e.message,'error'); console.error(e); }
+    finally { btn.disabled = false; }
   });
 }
 
@@ -8368,6 +8421,9 @@ function toggleTransfert() {
   const visible = zone.style.display !== 'none';
   zone.style.display = visible ? 'none' : 'block';
   document.getElementById('zone-etat-stocks').style.display = 'none';
+  document.getElementById('zone-commandes-manager').style.display = 'none';
+  fermerCommande();
+  window._commandeEnCours = null; // transfert libre : ne pas valider une commande abandonnée
   if (!visible) {
     remplirSelectsStock();
     document.getElementById('transfert-lignes').innerHTML = '';
@@ -8375,14 +8431,12 @@ function toggleTransfert() {
   }
 }
 
-// Changement de magasin source : les lignes déjà saisies ne sont plus pertinentes,
-// on repart d'une ligne vide. (Appelée par onchange de #transfert-source ; la
-// fonction n'existait pas jusqu'en V2.0.3 → erreur console à chaque changement.)
+// Changement de magasin source : les produits proposés sont les mêmes pour tous les
+// magasins, on garde donc les lignes saisies (ou pré-remplies depuis une commande).
+// (Appelée par onchange de #transfert-source.)
 function remplirProduitsTransfert() {
   const lignes = document.getElementById('transfert-lignes');
-  if (!lignes) return;
-  lignes.innerHTML = '';
-  ajouterLigneTransfert();
+  if (lignes && !lignes.children.length) ajouterLigneTransfert();
 }
 
 let transfertLigneId = 0;
@@ -8431,47 +8485,39 @@ async function envoyerTransfert() {
 
   if (!transferts.length) { showToast('⚠️ Aucun produit sélectionné','error'); return; }
 
+  const btn = document.getElementById('btn-envoyer-transfert');
+  btn.disabled = true;
   demanderToken(async () => {
     try {
       showToast('⏳ Transfert en cours…','info');
 
       // Lire le stock actuel
       let lignes = await sheetsGet(tdbId, "📦 Stock Global!A3:L");
+      const nbAvant = lignes.length;
 
       // Appliquer les transferts
       for (const {prodNom, qty} of transferts) {
         const prod = catalogueStocks.find(p=>p.nom===prodNom);
         if (!prod) continue;
 
-        // Ligne source
-        let idxSrc = lignes.findIndex(r=>normNom(r[0]||'')===normNom(prodNom)&&normNom(r[1]||'')===normNom(source));
-        if (idxSrc >= 0) {
-          const stockSrc = parseFR(lignes[idxSrc][6]) - qty; // Peut être négatif
-          lignes[idxSrc][6] = stockSrc.toFixed(2);
-          const statut = stockSrc <= 0 ? '❌ Rupture' : (prod.seuil && stockSrc <= prod.seuil ? '⚠️ Bas' : '✅ OK');
-          lignes[idxSrc][11] = statut;
-        }
-
-        // Ligne destination
-        let idxDst = lignes.findIndex(r=>normNom(r[0]||'')===normNom(prodNom)&&normNom(r[1]||'')===normNom(dest));
-        if (idxDst >= 0) {
-          const stockDst = parseFR(lignes[idxDst][6]) + qty;
-          lignes[idxDst][6] = stockDst.toFixed(2);
-          const statut = stockDst <= 0 ? '❌ Rupture' : (prod.seuil && stockDst <= prod.seuil ? '⚠️ Bas' : '✅ OK');
-          lignes[idxDst][11] = statut;
-        } else {
-          // Créer la ligne destination
-          const pHT = prod.prixHT || 0;
-          const valHT = qty * pHT;
-          const valTTC = qty * (prod.prixTTC || 0);
-          const statut = qty <= 0 ? '❌ Rupture' : (prod.seuil && qty <= prod.seuil ? '⚠️ Bas' : '✅ OK');
-          lignes.push([prod.nom, dest, prod.type, prod.quotite, '', '', qty.toFixed(2), pHT.toFixed(2), valHT.toFixed(2), valTTC.toFixed(2), prod.seuil||'', statut]);
+        // Source débitée (peut être négatif), destination créditée. Ligne absente → créée
+        // des deux côtés, sinon la marchandise apparaissait sans avoir été retirée.
+        for (const [magasin, delta] of [[source, -qty], [dest, qty]]) {
+          let ligne = lignes.find(r=>normNom(r[0]||'')===normNom(prodNom)&&normNom(r[1]||'')===normNom(magasin));
+          if (!ligne) {
+            ligne = [prod.nom, magasin, prod.type, prod.quotite, '', '', '0', (prod.prixHT||0).toFixed(2), '', '', prod.seuil||'', ''];
+            lignes.push(ligne);
+          }
+          const stock = parseFR(ligne[6]) + delta;
+          ligne[6] = stock.toFixed(2);
+          ligne[8] = (stock * (prod.prixHT||0)).toFixed(2);
+          ligne[9] = (stock * (prod.prixTTC||0)).toFixed(2);
+          ligne[11] = stock <= 0 ? '❌ Rupture' : (prod.seuil && stock <= prod.seuil ? '⚠️ Bas' : '✅ OK');
         }
       }
 
       // Réécrire tout
-      await sheetsClear(tdbId, "📦 Stock Global!A3:L500000");
-      if (lignes.length) await sheetsPut(tdbId, "📦 Stock Global!A3", lignes);
+      await ecrirePuisTronquer(tdbId, '📦 Stock Global', 3, 'L', lignes, nbAvant);
 
       showToast(`✅ Transfert effectué (${transferts.length} produit(s)) !`,'success');
       logAction('edit', `Transfert de stock`, `${source} → ${dest} · ${transferts.length} produit(s) : ${transferts.map(t=>t.prodNom+' ×'+t.qty).join(', ')}`);
@@ -8480,25 +8526,36 @@ async function envoyerTransfert() {
       chargerStocks();
 
       // Si ce transfert vient d'une validation de commande → mettre à jour le sheet
-      if (window._commandeEnCours) {
-        const { cmds } = window._commandeEnCours;
-        const tdbId2 = getConfig('cfg-tdb-id');
+      const commande = window._commandeEnCours;
+      window._commandeEnCours = null;
+      if (commande && normNom(dest) === normNom(commande.magasin)) {
+        const { cmds } = commande;
+        const restants = [...transferts];
+        let nbValidees = 0;
         try {
           for (const c of cmds) {
-            // Trouver la qté réelle transférée depuis les lignes de transfert
-            const qteTransferee = transferts.find(t => normNom(t.prodNom) === normNom(c.produit))?.qty || c.stockDemande;
-            await sheetsPut(tdbId2, `Commande de stock!M${c.rowIdx}:O${c.rowIdx}`, [['Validée', source, qteTransferee]]);
+            // Seulement les produits réellement transférés : les autres restent « En cours »
+            const i = restants.findIndex(t => normNom(t.prodNom) === normNom(c.produit));
+            if (i < 0) continue;
+            const [t] = restants.splice(i, 1); // même produit commandé deux fois : une ligne chacun
+            await sheetsPut(tdbId, `Commande de stock!M${c.rowIdx}:O${c.rowIdx}`, [['Validée', source, t.qty]]);
+            nbValidees++;
           }
-          showToast('✅ Commande marquée comme validée !','success');
-          logAction('edit', `Commande validée`, `Magasin: ${window._commandeEnCours?.cmds?.[0]?.magasin||'—'} · ${transferts.length} produit(s) transféré(s)`);
-          // Recharger les commandes manager
-          if (document.getElementById('zone-commandes-manager').style.display !== 'none') {
-            chargerCommandesManager();
+          if (nbValidees) {
+            showToast(nbValidees === cmds.length ? '✅ Commande marquée comme validée !' : `✅ ${nbValidees} produit(s) validé(s) sur ${cmds.length} — le reste est toujours « En cours »`,'success');
+            logAction('edit', `Commande validée`, `Magasin: ${commande.magasin||'—'} · ${nbValidees} produit(s) transféré(s)`);
           }
-        } catch(e) { console.warn('MAJ commande:', e.message); }
-        window._commandeEnCours = null;
+        } catch(e) {
+          console.warn('MAJ commande:', e.message);
+          showToast(`❌ Stock transféré, mais commande non marquée « Validée » (${nbValidees}/${cmds.length}) : ${e.message}`,'error');
+        }
+        // Recharger les commandes manager
+        if (document.getElementById('zone-commandes-manager').style.display !== 'none') {
+          chargerCommandesManager();
+        }
       }
     } catch(e) { showToast('❌ '+e.message,'error'); console.error(e); }
+    finally { btn.disabled = false; }
   });
 }
 
@@ -8519,8 +8576,6 @@ async function exporterPlanning() {
   showToast('⏳ Génération du PDF…', 'info');
 
   const JOURS = ['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
-  const monNom = utilisateurConnecte?.nomComplet || '';
-  const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 
   // Créer un tableau HTML stylisé pour l'export
   const semaineLbl = `Semaine du ${formatDateCourt(dates[0])} au ${formatDateCourt(dates[6])}`;
@@ -8544,12 +8599,13 @@ async function exporterPlanning() {
         <tbody>
           ${data.map((p, ri) => `
             <tr style="background:${ri%2===0?'#f0faf4':'#fff'}">
-              <td style="padding:8px 12px;border:1px solid #b7dfc8;font-weight:600;color:#1b4332">${p.magasin}</td>
+              <td style="padding:8px 12px;border:1px solid #b7dfc8;font-weight:600;color:#1b4332">${esc(p.magasin)}</td>
               ${p.jours.map((emp, i) => {
-                const estMoi = normNom(emp) === normNom(monNom);
+                const noms = (emp||'').split('|').map(n => n.trim()).filter(Boolean);
+                const estMoi = noms.some(estMoiPlanning);
                 const bg = emp ? (estMoi ? '#c6f6d5' : '#d8f3dc') : '#f8f8f8';
                 const color = emp ? (estMoi ? '#1a4731' : '#2d6a4f') : '#ccc';
-                return `<td style="padding:8px 6px;border:1px solid #b7dfc8;text-align:center;background:${bg};color:${color};font-weight:${emp?'600':'400'}">${emp || '—'}</td>`;
+                return `<td style="padding:8px 6px;border:1px solid #b7dfc8;text-align:center;background:${bg};color:${color};font-weight:${emp?'600':'400'}">${noms.map(n => esc(n)).join('<br>') || '—'}</td>`;
               }).join('')}
             </tr>`).join('')}
         </tbody>
@@ -8816,7 +8872,8 @@ async function envoyerDisponibilites() {
       await purgerDisposSiNouvelleSemaine();
 
       // 1. Lire les dispo existantes de cette semaine (les anciennes ne sont jamais recopiées)
-      const existantes = filtrerDisposSemaineCourante(await sheetsGet(tdbId, 'Planning!A2:D500'));
+      const brutes = await sheetsGet(tdbId, 'Planning!A2:D500');
+      const existantes = filtrerDisposSemaineCourante(brutes);
 
       // 2. Supprimer les lignes de ce collaborateur (garder les autres)
       const nomNormU = normNom(u.nomComplet);
@@ -8825,9 +8882,8 @@ async function envoyerDisponibilites() {
       // 3. Réécrire : autres dispo + nouvelles dispo du collaborateur
       const nouvellesLignes = [...autresDispos, ...rows];
 
-      // 4. Effacer puis réécrire
-      await sheetsClear(tdbId, 'Planning!A2:D500');
-      if (nouvellesLignes.length) await sheetsPut(tdbId, 'Planning!A2', nouvellesLignes);
+      // 4. Réécrire
+      await ecrirePuisTronquer(tdbId, 'Planning', 2, 'D', nouvellesLignes, brutes.length);
 
       showToast(`✅ Disponibilités enregistrées !`,'success');
       document.getElementById('dispo-form').style.display='none';
@@ -8868,20 +8924,22 @@ function fermerNotif() {
 }
 
 // ── Notification native (push) ──
-function envoyerNotifNative(titre, corps, type='default') {
+function envoyerNotifNative(titre, corps, type='default', tag=type) {
   if ('Notification' in window && Notification.permission === 'granted') {
-    const notif = new Notification(titre, {
-      body: corps,
-      icon: './icon-192.png',
-      badge: './icon-192.png',
-      tag: type, // évite les doublons du même type
-      renotify: false
-    });
-    notif.onclick = () => { window.focus(); notif.close(); };
-  } else {
-    // Fallback : bannière in-app
-    afficherNotif(titre + ' — ' + corps, type === 'planning' ? 'planning' : 'rappel');
+    try {
+      const notif = new Notification(titre, {
+        body: corps,
+        icon: './icon-192.png',
+        badge: './icon-192.png',
+        tag, // évite les doublons d'une même notification
+        renotify: false
+      });
+      notif.onclick = () => { window.focus(); notif.close(); };
+      return;
+    } catch(e) { console.warn('Notification native:', e.message); } // Android : constructeur interdit
   }
+  // Fallback : bannière in-app
+  afficherNotif(titre + ' — ' + corps, type === 'planning' ? 'planning' : 'rappel');
 }
 
 async function demanderPermissionNotif() {
@@ -8891,7 +8949,9 @@ async function demanderPermissionNotif() {
   }
 }
 
+let _timerRappel = null;
 function verifierNotifications() {
+  clearTimeout(_timerRappel);
   const u = utilisateurConnecte;
   if (!u) return;
   demanderPermissionNotif();
@@ -8901,9 +8961,11 @@ function verifierNotifications() {
   sheetsGet(dbId, '⚙️ Notifications!A2:F50').then(rows => {
     const now = new Date();
     const jourActuel = now.getDay(); // 0=Dim 1=Lun 2=Mar 3=Mer 4=Jeu 5=Ven 6=Sam
-    const heureActuelle = now.getHours();
+    const minutesActuelles = now.getHours() * 60 + now.getMinutes();
     const dateStr = localDateStr(now);
     const joursMap = { lundi:1, mardi:2, mercredi:3, jeudi:4, vendredi:5, samedi:6, dimanche:0 };
+    const dus = [];        // rappels à afficher maintenant
+    let prochain = null;   // minutes du prochain rappel de la journée
 
     rows.forEach(r => {
       const type = (r[0]||'').toLowerCase().trim();       // hebdo / ponctuel
@@ -8917,13 +8979,9 @@ function verifierNotifications() {
       // Filtre destinataire
       if (destinataire === 'manager' && !u.isAdmin && !u.isManager) return;
 
-      // Parser l'heure
-      const heureNotif = parseInt(heureStr.split('h')[0]) || 0;
-
-      // Clé unique pour éviter de re-notifier
-      const cle = `notif_${dateStr}_${jourDate}_${heureNotif}`;
-      if (heureActuelle < heureNotif) return; // Pas encore l'heure
-      if (localStorage.getItem(cle)) return;  // Déjà envoyée aujourd'hui
+      // Parser l'heure : "10h45", "09:00" ou "10"
+      const h = heureStr.match(/(\d{1,2})\s*(?:[h:]\s*(\d{0,2}))?/i);
+      const minutesNotif = h ? (+h[1]) * 60 + (+h[2] || 0) : 0;
 
       let matchJour = false;
       if (type === 'hebdo') {
@@ -8939,41 +8997,85 @@ function verifierNotifications() {
       }
 
       if (!matchJour) return;
+      if (minutesActuelles < minutesNotif) { // Pas encore l'heure
+        if (prochain === null || minutesNotif < prochain) prochain = minutesNotif;
+        return;
+      }
 
+      // Clé unique pour éviter de re-notifier
+      const cle = `notif_${dateStr}_${jourDate}_${minutesNotif}_${message}`;
+      if (localStorage.getItem(cle)) return;  // Déjà envoyée aujourd'hui
       localStorage.setItem(cle, '1');
-      const typeNotif = message.toLowerCase().includes('planning') ? 'planning' : 'rappel';
-      envoyerNotifNative('AllinOne — Rappel', message, typeNotif);
-      afficherNotif(message, typeNotif, 8000);
+      dus.push({ message, cle, type: message.toLowerCase().includes('planning') ? 'planning' : 'rappel' });
     });
-  }).catch(() => {});
 
-  // Vérifier aussi si nouveau planning publié
-  verifierNouveauPlanning();
+    // Revenir au prochain rappel du jour, même si l'app reste ouverte
+    if (prochain !== null) {
+      _timerRappel = setTimeout(verifierNotifications, (prochain - minutesActuelles) * 60000 - now.getSeconds() * 1000);
+    }
+
+    // Une seule bannière pour tous : chacune remplacerait la précédente
+    const texte = dus.map(d => d.message).join(' • ');
+    dus.forEach(d => envoyerNotifNative('AllinOne — Rappel', d.message, d.type, d.cle));
+    if (dus.length) afficherNotif(texte, dus[0].type, 8000);
+    return texte;
+  }).catch(e => {
+    console.warn('Rappels:', e);
+    if (isManager()) showToast('⚠️ Rappels non vérifiés : ' + e.message, 'error');
+    return '';
+  }).then(verifierNouveauPlanning); // ensuite, pour ne pas s'effacer mutuellement
 }
 
-async function verifierNouveauPlanning() {
+// Empreintes des plannings déjà vus par cet utilisateur : { "2026-S50": "…" }
+function clePlanningVu() {
+  return 'planning_empreintes_' + utilisateurConnecte?.matricule;
+}
+
+// Empreinte du contenu d'une grille (magasins affectés et noms). '' si personne n'est planifié.
+function empreintePlanning(rows) {
+  const contenu = rows.slice(1)
+    .map(r => Array.from({length:8}, (_, i) => (r[i]||'').trim()))
+    .filter(r => r.slice(1).some(Boolean));
+  if (!contenu.length) return '';
+  let h = 5381;
+  for (const c of JSON.stringify(contenu)) h = (h * 33 + c.codePointAt(0)) >>> 0;
+  return String(h);
+}
+
+// Les empreintes sont rangées par semaine : le passage de S+1 à la semaine en cours
+// (même contenu, autre emplacement) ne déclenche donc rien.
+async function verifierNouveauPlanning(rappels = '') {
   const tdbId = getConfig('cfg-tdb-id');
   if (!tdbId) return;
 
   try {
-    // Lire la première cellule du planning en cours (G1) = header avec la date
-    const data = { values: await sheetsGet(tdbId, 'Planning!G1').catch(()=>[]) };
-    const header = ((data.values||[])[0]||[])[0] || '';
-    if (!header) return;
+    const grilles = [await sheetsGet(tdbId, 'Planning!G1:N50'), await sheetsGet(tdbId, 'Planning!Y1:AF50')];
+    const semaine = cleSemaineCourante();
+    const cle = clePlanningVu();
+    const dejaVu = JSON.parse(localStorage.getItem(cle) || 'null');
 
-    // Comparer avec ce qu'on a vu la dernière fois
-    const clePlanning = 'planning_vu_' + utilisateurConnecte?.matricule;
-    const dernierVu = localStorage.getItem(clePlanning);
+    const vues = {};
+    Object.keys(dejaVu || {}).filter(s => s >= semaine).forEach(s => { vues[s] = dejaVu[s]; });
+    const lues = new Set();
+    let nouveau = false;
+    grilles.forEach(rows => {
+      const s = semaineDeLaGrille(rows);
+      if (!s || s < semaine || lues.has(s)) return;
+      lues.add(s);
+      const empreinte = empreintePlanning(rows);
+      if (empreinte && empreinte !== vues[s]) nouveau = true;
+      vues[s] = empreinte;
+    });
+    localStorage.setItem(cle, JSON.stringify(vues));
 
-    if (dernierVu !== header) {
-      // Nouveau planning détecté !
-      localStorage.setItem(clePlanning, header);
-      if (dernierVu) {
-        // Pas la première fois → c'est vraiment nouveau
-        afficherNotif('Un nouveau planning est disponible ! Consulte l onglet Planning.', 'planning');
-      }
+    // Premier passage sur cet appareil : on mémorise sans alerter
+    if (nouveau && dejaVu) {
+      afficherNotif([rappels, 'Un nouveau planning est disponible ! Consulte l’onglet Planning.'].filter(Boolean).join(' • '), 'planning');
     }
-  } catch(e) { /* silencieux */ }
+  } catch(e) {
+    console.warn('verifierNouveauPlanning:', e);
+    if (isManager()) showToast('⚠️ Nouveau planning non vérifié : ' + e.message, 'error');
+  }
 }
 
 // ══════════════════════════════════════════════════════════════
