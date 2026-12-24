@@ -1,3 +1,22 @@
+V2.8.0
+Affichage revu : une seule couleur d'accent, textes plus lisibles, boutons plus faciles à toucher, thème clair corrigé (plus de bande noire en bas de page)
+Planning sur téléphone : un jour par ligne avec les prénoms complets, dans la consultation comme dans la modification
+Stocks sur téléphone : le prix TTC et le statut sont visibles sans faire défiler le tableau
+Vente sur téléphone : le prix TTC est lisible en entier et la remise reste à l'écran
+Ordinateur : les écrans utilisent mieux la largeur et les filtres tiennent sur une ligne
+Messages affichés en haut de l'écran, ils ne cachent plus les boutons
+Correction Vente et Fin de journée : l'application n'annonce plus un enregistrement qui a échoué, et la saisie est conservée pour réessayer
+Correction Fin de journée : renvoyer une journée n'efface plus les heures ou les montants déjà enregistrés ; une confirmation est demandée si une valeur change
+Correction Fin de journée : la date reste celle du jour après l'envoi, et une photo non envoyée est signalée puis renvoyée
+Correction Stocks : une coupure de réseau pendant un enregistrement ne peut plus vider l'onglet des stocks
+Correction Transfert : le transfert entre magasins fonctionne avec plusieurs produits, et ne peut plus partir deux fois
+Correction Historique : modifier ou supprimer une vente agit toujours sur la bonne ligne, même si la liste a changé entre-temps
+Correction Gestion : un taux ou un montant à 0 est conservé, et une fiche ne perd plus une valeur absente des listes
+Correction Produits : une TVA à 0 % n'est plus remplacée par 20 %
+Correction Tableau de bord : les onglets et les classements suivent les filtres ; exports PDF et Excel remis en ordre
+Correction Planning : l'alerte « nouveau planning » n'apparaît que si vos horaires ont changé ; les rappels tombent à la minute prévue
+Correction pavé numérique : la première touche remplace la valeur affichée, une seule virgule possible
+Déconnexion : rien de la session précédente ne reste à l'écran sur un appareil partagé
 V2.7.0
 Nouveautés : cliquez sur le numéro de version en haut de l’écran pour voir les notes de mise à jour des dernières versions
 Un point bleu à côté du numéro signale une nouvelle version pas encore consultée
