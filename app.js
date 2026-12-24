@@ -4650,13 +4650,13 @@ async function chargerCollabsGestion() {
       <div style="background:var(--surface);border-radius:8px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
         <div style="flex:1;min-width:0">
           <div style="font-weight:600;font-size:.85rem">${esc((r[1]||'').trim())} ${esc((r[0]||'').trim())}</div>
-          <div style="font-size:.72rem;color:var(--muted)">${esc((r[2]||'').trim())} — ${(r[14]||'NON').trim()==='OUI'?'Manager':'Vendeur'} — ${esc((r[15]||'').trim())||'Aucun magasin'}</div>
+          <div style="font-size:.72rem;color:var(--muted)">${esc((r[2]||'').trim())} — ${normNom(r[14])==='oui'?'Manager':'Vendeur'} — ${esc((r[15]||'').trim())||'Aucun magasin'}</div>
           ${_pinsVisibles ? `<div style="font-size:.72rem;color:var(--accent3);font-family:var(--font-num);display:flex;align-items:center;gap:6px;margin-top:2px">
             PIN <span id="pin-val-${i}" style="display:none">${esc((r[4]||'—').trim())}</span>
             <span id="pin-mask-${i}">••••••</span>
             <button onclick="togglePinVisu(${i})" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:.8rem;padding:0">${ic('oeil')}</button>
           </div>` : ''}
-          <div style="font-size:.7rem;color:${(r[18]||'OUI').trim()==='OUI'?'var(--success)':'var(--danger)'}">Compte ${(r[18]||'OUI').trim()==='OUI'?'actif':'désactivé'}</div>
+          <div style="font-size:.7rem;color:${normNom(r[18]||'OUI')==='oui'?'var(--success)':'var(--danger)'}">Compte ${normNom(r[18]||'OUI')==='oui'?'actif':'désactivé'}</div>
         </div>
         <button class="btn btn-secondary" style="font-size:.72rem;padding:5px 8px;flex-shrink:0;margin-left:8px" onclick="ouvrirFormulaireCollab(${r._sheetRow})">${ic('modifier')}</button>
       </div>
@@ -4695,14 +4695,16 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
       nom:r[0]||'', prenom:r[1]||'', matricule:r[2]||'', numMat:r[3]||'',
       pin:r[4]||'', dateNaissance:r[5]||'', age:r[6]||'', sexe:r[7]||'Homme',
       ville:r[8]||'', cp:r[9]||'', numRue:r[10]||'', typeRue:r[11]||'', nomRue:r[12]||'',
-      nomComplet:r[13]||'', manager:r[14]||'NON', magasin:r[15]||'',
-      paiement:r[16]||"A l'heure", pctCA:r[17]||'', actif:r[18]||'OUI',
+      // « Oui », « non  »… : même lecture qu'à la connexion, sinon la fiche changerait le rôle ou l'accès
+      nomComplet:r[13]||'', manager:(r[14]||'NON').trim().toUpperCase(), magasin:r[15]||'',
+      paiement:r[16]||"A l'heure", pctCA:r[17]||'', actif:(r[18]||'OUI').trim().toUpperCase(),
       salaireHoraire:r[19]||'',   // T — Salaire horaire (€)
       salaireCA:r[20]||'',        // U — Salaire % du CA
       _rawRow: r
     };
   }
   gestionModeEdit = { type:'collab', rowIdx, d };
+  const paiement = normNom(d.paiement);
   document.getElementById('gestion-modal-titre').textContent = rowIdx ? 'Modifier le collaborateur' : 'Nouveau collaborateur';
   document.getElementById('gestion-modal-contenu').innerHTML = `
     <div style="font-size:.72rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Identité</div>
@@ -4713,8 +4715,7 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
     <div class="row2f">
       <div class="field"><label>Sexe</label>
         <select id="gf-sexe">
-          <option value="Homme" ${(d.sexe||'')==='Homme'?'selected':''}>Homme</option>
-          <option value="Femme" ${(d.sexe||'')==='Femme'?'selected':''}>Femme</option>
+          ${optionsAvecValeur(['Homme','Femme'], d.sexe)}
         </select>
       </div>
       <div class="field"><label>Date de naissance</label>
@@ -4771,8 +4772,9 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
     <div class="row2f">
       <div class="field"><label>Mode de paiement</label>
         <select id="gf-paiement" onchange="toggleSalaireFields()">
-          <option value="A l'heure" ${(d.paiement||'')==="A l'heure"?'selected':''}>À l'heure</option>
-          <option value="au pourcentage" ${(d.paiement||'')==='au pourcentage'?'selected':''}>Au % du CA</option>
+          <option value="A l'heure">À l'heure</option>
+          <option value="au pourcentage" ${paiement==='au pourcentage'?'selected':''}>Au % du CA</option>
+          ${!paiement || ["a l'heure",'au pourcentage'].includes(paiement) ? '' : `<option value="${esc(d.paiement)}" selected>${esc(d.paiement)}</option>`}
         </select>
       </div>
       <div class="field" id="gf-pctca-wrap"><label>% CA</label>
@@ -5498,6 +5500,7 @@ function recalcTotalSuiviEdit() {
 }
 
 async function sauvegarderSuivi() {
+  const fiche  = gestionModeEdit;
   const tdbId  = getConfig('cfg-tdb-id');
   const rowIdx = window._suiviEditRowIdx;
   const r      = window._suiviEditRow || [];
@@ -5538,24 +5541,27 @@ async function sauvegarderSuivi() {
   ];
 
   try {
-    if (!await lireLigneSuivi(tdbId, rowIdx, r)) { fermerGestionModal(); return; }
+    if (!await lireLigneSuivi(tdbId, rowIdx, r)) { if (gestionModeEdit === fiche) fermerGestionModal(); return; }
     await sheetsPut(tdbId, `Suivi collaborateurs!A${rowIdx}:L${rowIdx}`, [newRow]);
     showToast('✅ Suivi mis à jour', 'success');
     logAction('edit', `Suivi collaborateur modifié`, `${esc(r[1]||'')} ${esc(r[0]||'')} · ${esc(r[3]||'')} · ${heures}h · CA ${caFinal}€`);
-    document.getElementById('gestion-modal').style.display = 'none';
+    if (gestionModeEdit === fiche) fermerGestionModal();
     await chargerSuiviGestion();
   } catch(e) {
     showToast('❌ ' + e.message, 'error');
   }
-  btn.disabled = false; btn.innerHTML = 'Enregistrer';
+  if (gestionModeEdit === fiche) { btn.disabled = false; btn.innerHTML = 'Enregistrer'; }
 }
 
 async function sauvegarderGestion() {
-  const { type, rowIdx, d } = gestionModeEdit;
+  const fiche = gestionModeEdit;
+  const { type, rowIdx, d } = fiche;
   if (type === 'suivi') { await sauvegarderSuivi(); return; }
   const dbId = getConfig('cfg-db-id');
   const btn = document.getElementById('gestion-modal-btn');
   const val = id => document.getElementById(id).value.trim();
+  // Nombre pur, jamais le texte « 12.5 » : un Sheet en français n'y lit pas un nombre
+  const nombre = id => { const v = val(id); return v === '' ? '' : Number(v); };
   let manque = '';
   if (type === 'collab' && !rowIdx && !(val('gf-nom') && val('gf-matricule') && val('gf-pin'))) manque = 'Nom, matricule et PIN obligatoires';
   if ((type === 'produit' || type === 'magasin') && !val('gf-nom')) manque = 'Nom obligatoire';
@@ -5564,7 +5570,7 @@ async function sauvegarderGestion() {
   btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
 
   try {
-    let row = [], range = '';
+    let row = [], range = '', avertir = '';
 
     if (type === 'collab') {
       // Matricule saisi (création ou fiche qui n'en avait pas) : il sert d'identifiant, il doit être unique
@@ -5600,10 +5606,10 @@ async function sauvegarderGestion() {
         document.getElementById('gf-manager').value,           // O[14] Manager
         document.getElementById('gf-magasin').value,           // P[15] Magasin principal
         document.getElementById('gf-paiement')?.value||'',     // Q[16] Paiement
-        document.getElementById('gf-pctca')?.value||'',        // R[17] % CA
+        nombre('gf-pctca'),                                    // R[17] % CA
         document.getElementById('gf-actif').value,             // S[18] Compte actif
-        document.getElementById('gf-salaire-horaire')?.value||'', // T[19] Salaire horaire (€)
-        document.getElementById('gf-salaire-pct')?.value||''   // U[20] Salaire % CA
+        nombre('gf-salaire-horaire'),                          // T[19] Salaire horaire (€)
+        nombre('gf-salaire-pct')                               // U[20] Salaire % CA
       ];
       if (rowIdx) {
         if (!pin) {
@@ -5633,7 +5639,7 @@ async function sauvegarderGestion() {
         document.getElementById('gf-tva').value.trim(),               // D
         document.getElementById('gf-pht').value,                      // E
         document.getElementById('gf-pttc').value,                     // F
-        document.getElementById('gf-seuil').value,                    // G
+        nombre('gf-seuil'),                                           // G
         (document.getElementById('gf-categorie')?.value||'').trim(),  // H
         (document.getElementById('gf-code-produit')?.value||'').trim(), // I — éditable
         (document.getElementById('gf-prix-achat')?.value||''),        // J
@@ -5642,11 +5648,14 @@ async function sauvegarderGestion() {
       if (rowIdx) await sheetsPut(dbId, `Produit (à mettre à jour)!A${rowIdx}:K${rowIdx}`, [row]);
       else await sheetsAppend(dbId, 'Produit (à mettre à jour)!A2:K2', [row]);
       // Recharger les données en conservant les filtres actifs
-      const fresh = await sheetsGet(dbId, 'Produit (à mettre à jour)!A2:K2000');
-      _rowsProduits = []; _rowsProduitsIdx = [];
-      fresh.forEach((r, i) => { if (r[0]) { _rowsProduits.push(r); _rowsProduitsIdx.push(i + 2); } });
-      buildFiltresProduits();
-      renderListeProduits();
+      // Le produit est déjà écrit : si la relecture échoue, ne pas laisser croire à un échec (2e essai = doublon)
+      try {
+        const fresh = await sheetsGet(dbId, 'Produit (à mettre à jour)!A2:K2000');
+        _rowsProduits = []; _rowsProduitsIdx = [];
+        fresh.forEach((r, i) => { if (r[0]) { _rowsProduits.push(r); _rowsProduitsIdx.push(i + 2); } });
+        buildFiltresProduits();
+        renderListeProduits();
+      } catch(e) { avertir = 'liste non actualisée : ' + e.message; }
       chargerCatalogue();
     }
 
@@ -5680,13 +5689,14 @@ async function sauvegarderGestion() {
       chargerNotifsGestion();
     }
 
-    showToast('✅ Enregistré !', 'success');
-    logAction('edit', `${gestionModeEdit ? 'Modification' : 'Ajout'} — ${gestionTabActif}`, `Onglet: ${gestionTabActif}`);
-    fermerGestionModal();
+    showToast(avertir ? '⚠️ Enregistré, ' + avertir : '✅ Enregistré !', avertir ? 'error' : 'success');
+    logAction('edit', `${rowIdx ? 'Modification' : 'Ajout'} — ${gestionTabActif}`, `Onglet: ${gestionTabActif}`);
+    if (gestionModeEdit === fiche) fermerGestionModal();
   } catch(e) {
     showToast('❌ ' + e.message, 'error');
   }
-  btn.disabled = false; btn.innerHTML = 'Enregistrer';
+  // Fiche annulée pendant l'envoi : le bouton appartient peut-être déjà à une autre fiche
+  if (gestionModeEdit === fiche) { btn.disabled = false; btn.innerHTML = 'Enregistrer'; }
 }
 
 function fermerGestionModal() {
@@ -5739,13 +5749,14 @@ async function ouvrirFormulaireNotif(rowIdx=null) {
     r = rows[0] || [];
   }
   gestionModeEdit = { type:'notif', rowIdx };
+  const est = (v, attendu) => normNom(v) === attendu; // « non », « Manager  »… : même lecture que la liste
   document.getElementById('gestion-modal-titre').textContent = rowIdx ? 'Modifier la notification' : 'Nouvelle notification';
   document.getElementById('gestion-modal-contenu').innerHTML = `
     <div class="field">
       <label>Type</label>
       <select id="gf-type">
-        <option value="Hebdo" ${(r[0]||'Hebdo')==='Hebdo'?'selected':''}>Hebdomadaire (jour de la semaine)</option>
-        <option value="Ponctuel" ${r[0]==='Ponctuel'?'selected':''}>Ponctuel (date précise)</option>
+        <option value="Hebdo" ${!est(r[0],'ponctuel')?'selected':''}>Hebdomadaire (jour de la semaine)</option>
+        <option value="Ponctuel" ${est(r[0],'ponctuel')?'selected':''}>Ponctuel (date précise)</option>
       </select>
     </div>
     <div class="field">
@@ -5763,15 +5774,15 @@ async function ouvrirFormulaireNotif(rowIdx=null) {
     <div class="field">
       <label>Destinataires</label>
       <select id="gf-dest">
-        <option value="Tous" ${(r[4]||'Tous')==='Tous'?'selected':''}>Tous</option>
-        <option value="Manager" ${r[4]==='Manager'?'selected':''}>Managers uniquement</option>
+        <option value="Tous" ${!est(r[4],'manager')?'selected':''}>Tous</option>
+        <option value="Manager" ${est(r[4],'manager')?'selected':''}>Managers uniquement</option>
       </select>
     </div>
     <div class="field">
       <label>Statut</label>
       <select id="gf-actif">
-        <option value="Oui" ${(r[5]||'Oui')==='Oui'?'selected':''}>Active</option>
-        <option value="Non" ${r[5]==='Non'?'selected':''}>Désactivée</option>
+        <option value="Oui" ${est(r[5]||'Oui','oui')?'selected':''}>Active</option>
+        <option value="Non" ${!est(r[5]||'Oui','oui')?'selected':''}>Désactivée</option>
       </select>
     </div>
   `;

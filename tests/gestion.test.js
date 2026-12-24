@@ -119,7 +119,7 @@ const copie = x => JSON.parse(JSON.stringify(x));
     const avant = copie(s[COLLABS][2]);
     await fiche('ouvrirFormulaireCollab(3)', 'gf-ville'); await mettre('gf-ville', 'Nice'); await enregistrer();
     const r = s[COLLABS][2];
-    check('[3] collaborateur : taux à virgule et zéro conservés', r[17] === '5.5' && r[19] === '12.5' && r[20] === '0' && r[8] === 'Nice', r);
+    check('[3] collaborateur : taux à virgule et zéro conservés, écrits en nombres', r[17] === 5.5 && r[19] === 12.5 && r[20] === 0 && r[8] === 'Nice', r);
     check('[10] magasin avec espaces en trop : magasin principal conservé', r[15] === MAGASINS[1], r[15]);
     check('[9] type de rue hors liste conservé', r[11] === 'Quai', r[11]);
     check('[3] collaborateur : le reste de la fiche est inchangé (témoin)', [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 12, 13, 14, 16, 18, 21].every(i => (r[i] ?? '') === (avant[i] ?? '')), [avant, r]);
@@ -127,6 +127,33 @@ const copie = x => JSON.parse(JSON.stringify(x));
     await fiche('ouvrirFormulaireCollab(3)', 'gf-ville'); await enregistrer();
     check('[10] magasin inconnu : conservé', s[COLLABS][2][15] === 'Ancien magasin', s[COLLABS][2][15]);
     s[COLLABS][2][15] = MAGASINS[1];
+  });
+  await essai('variantes d\'écriture', async () => {
+    const sauve = copie([s[COLLABS][5], s[NOTIFS][1]]);
+    Object.assign(s[COLLABS][5], { 7: 'femme', 14: 'Oui ', 16: 'Au pourcentage', 18: 'non' });
+    await fiche('ouvrirFormulaireCollab(6)', 'gf-ville'); await enregistrer();
+    let r = s[COLLABS][5];
+    check('collaborateur « Oui », « non »… : rôle, accès, paiement et sexe conservés', [7, 14, 16, 18].map(i => r[i]).join('|') === 'Femme|OUI|au pourcentage|NON', r);
+    r[16] = 'Forfait'; await fiche('ouvrirFormulaireCollab(6)', 'gf-ville'); await enregistrer(); r = s[COLLABS][5];
+    check('collaborateur : mode de paiement hors liste conservé', r[16] === 'Forfait', r[16]);
+    s[NOTIFS][1] = ['ponctuel', '25/12/2026', '09:00', 'Message', 'manager', 'non'];
+    await fiche('ouvrirFormulaireNotif(2)', 'gf-message'); await enregistrer();
+    check('notification en minuscules : type, destinataire et statut conservés', s[NOTIFS][1].join('|') === 'Ponctuel|25/12/2026|09:00|Message|Manager|Non', s[NOTIFS][1]);
+    [s[COLLABS][5], s[NOTIFS][1]] = sauve;
+  });
+  await essai('annulation pendant un envoi', async () => {
+    for (const [onglet_, a, z, temoin] of [['collabs', 'ouvrirFormulaireCollab(2)', 'ouvrirFormulaireCollab(3)', 'gf-ville'], ['suivi', 'ouvrirModifSuivi(30)', 'ouvrirModifSuivi(31)', 'suivi-edit-horaires']]) {
+      await onglet(onglet_);
+      await fiche(a, temoin);
+      await page.evaluate(() => { const o = sheetsPut; sheetsPut = async (...x) => { sheetsPut = o; await new Promise(r => setTimeout(r, 900)); return o(...x); }; document.getElementById('gestion-modal-btn').click(); });
+      await page.waitForTimeout(100);                                   // l'envoi est en cours
+      await page.evaluate(() => fermerGestionModal());
+      await fiche(z, temoin); await mettre(temoin, 'Saisie en cours');
+      await page.waitForTimeout(1300);
+      check(`fiche annulée pendant l'envoi : la fiche ouverte ensuite reste affichée (${onglet_})`, await page.evaluate(() => document.getElementById('gestion-modal').style.display) === 'block' && await val(temoin) === 'Saisie en cours');
+      await page.evaluate(() => fermerGestionModal());
+    }
+    await onglet('collabs');
   });
   await essai('[11] création', async () => {
     const n = lignes(COLLABS);
@@ -170,7 +197,7 @@ const copie = x => JSON.parse(JSON.stringify(x));
     Object.assign(s[PRODUIT][4], { 2: 'Kg', 3: '0,2', 6: '2,5' });    // Nougat tendre
     await fiche('ouvrirFormulaireProduit(5)', 'gf-quotite'); await enregistrer();
     let r = s[PRODUIT][4];
-    check('[3] produit : seuil à virgule conservé', r[6] === '2.5', r);
+    check('[3] produit : seuil à virgule conservé', r[6] === 2.5, r);
     check('[9] produit : quotité hors liste conservée', r[2] === 'Kg', r[2]);
     check('[9] produit : TVA 0,2 reconnue comme 20 %, prix HT juste', r[3] === '20%' && r[4] === '31.67' && r[5] === '38.00', r);
     r[3] = '10'; await fiche('ouvrirFormulaireProduit(5)', 'gf-quotite'); await enregistrer(); r = s[PRODUIT][4];
@@ -185,6 +212,14 @@ const copie = x => JSON.parse(JSON.stringify(x));
     check('[9] nouveau produit : 20 % et Kilogramme par défaut (témoin)', await val('gf-tva') === '20%' && await val('gf-quotite') === 'Kilogramme');
     await enregistrer();
     check('[11] produit sans nom refusé', lignes(PRODUIT) === n, s[PRODUIT].at(-1));
+  });
+
+  await essai('relecture en panne', async () => {
+    const n = s[PRODUIT].length; let ecrit = false;
+    await fiche('ouvrirFormulaireProduit()', 'gf-quotite'); await mettre('gf-nom', 'Produit neuf');
+    etat.panne = c => { if (c.action === 'append' && c.range.startsWith(PRODUIT)) ecrit = true; return ecrit && c.action === 'get' && c.range.startsWith(PRODUIT) ? 'coupure' : null; };
+    await enregistrer();
+    check('produit créé puis relecture en panne : fenêtre fermée (pas de doublon au 2e essai)', s[PRODUIT].length === n + 1 && await page.evaluate(() => document.getElementById('gestion-modal').style.display) === 'none', await toast());
   });
 
   // ── Magasins ──
