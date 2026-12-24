@@ -11,6 +11,7 @@ mettre de secret, et rester vague dans le Changelog sur le fonctionnement d'une 
 - `sw.js` : Service Worker, cache `allinone-v<version>`, network-first, `offline.html` en repli.
 - Librairies via CDN (Chart.js, jsPDF, html2canvas, xlsx) avec versions fixées.
 - API : `https://allinone-server.vercel.app` (dépôt privé `allinone-server`). Données dans des Google Sheets, via `/api/sheets` (`sheetsGet/Put/Append/Clear` dans `app.js`). Authentification par JWT (matricule + PIN).
+- Assistant (`#assistant`, managers/admin) : `apiCall('/api/assistant')`. Rôle, périmètre et calculs sont côté serveur ; champ de question en clavier natif (texte libre).
 - Clavier intégré (`kbdAttacher`) : les champs sont `readonly` + `inputmode=none` ; en test, saisir via `kbdOuvrir()` + `kbdTaper()`, pas `page.fill`.
 
 ## Conventions

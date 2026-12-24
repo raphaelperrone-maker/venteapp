@@ -1135,3 +1135,36 @@ body.landscape-mode #vente-col-main .ligne-saisie .field:first-child{grid-column
   .kpi-grid .stat-card{padding:14px 12px}
   .kpi-grid .value{font-size:1.16rem}
 }
+
+/* ══════════ ASSISTANT (bulle et panneau, managers) ══════════ */
+#assistant-bulle{position:fixed;right:16px;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 14px);z-index:140;width:52px;height:52px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;background:var(--accent);color:#061229;border:0;box-shadow:var(--shadow-md)}
+#assistant-bulle:hover{background:var(--accent-hover)}
+#assistant-bulle svg{width:25px;height:25px}
+body.light-mode #assistant-bulle{color:#fff}
+#assistant-bulle[hidden],#assistant[hidden]{display:none}
+/* Pas sur les écrans de saisie (elle couvrirait les boutons), ni clavier ou panneau ouvert */
+body:is([data-ecran="vente"],[data-ecran="ca"],.kbd-open,.assistant-ouvert) #assistant-bulle{display:none}
+#assistant{position:fixed;inset:0;z-index:1500;display:flex;flex-direction:column;background:var(--card);padding-top:var(--sat);padding-bottom:env(safe-area-inset-bottom)}
+.assistant-tete{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--border)}
+.assistant-tete h2{flex:1;margin:0;font-size:1rem;font-weight:600;color:var(--text)}
+#assistant-effacer{min-height:44px;padding:0 14px;width:auto}
+#assistant-fil{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px;display:flex;flex-direction:column;gap:10px}
+.assistant-intro{font-size:.9rem;line-height:1.5;color:var(--text2);margin-bottom:4px}
+.assistant-exemple{text-align:left;min-height:44px;padding:10px 14px;font:inherit;font-size:.86rem;line-height:1.4;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);cursor:pointer}
+.assistant-exemple:hover{border-color:var(--border-strong)}
+.assistant-msg{max-width:88%;padding:10px 14px;border-radius:14px;font-size:.9rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+.assistant-msg.moi{align-self:flex-end;background:var(--accent-dim)}
+.assistant-msg.ia{align-self:flex-start;background:var(--surface);border:1px solid var(--border);font-variant-numeric:tabular-nums}
+.assistant-msg.attente{color:var(--muted)}
+.assistant-erreur{font-size:.86rem;line-height:1.45;color:var(--danger);background:var(--danger-dim);border-radius:var(--radius-sm);padding:10px 14px}
+.assistant-saisie{display:flex;gap:8px;align-items:flex-end;padding:10px 12px 6px;border-top:1px solid var(--border)}
+.assistant-saisie textarea{flex:1;min-width:0;resize:none;font:inherit;font-size:16px;line-height:1.35;padding:9px 12px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm)}
+.assistant-saisie textarea:focus{outline:none;border-color:var(--accent);box-shadow:var(--ring)}
+.assistant-saisie .btn{width:auto;min-height:44px;padding:0 18px}
+.assistant-note{margin:0;padding:0 16px 10px;font-size:.7rem;line-height:1.4;color:var(--muted)}
+@media (min-width:700px) and (min-height:560px){
+  #assistant{inset:auto 20px calc(var(--nav-h) + 14px) auto;width:400px;height:min(620px,calc(100dvh - var(--header-total) - var(--nav-h) - 30px));border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);padding:0}
+}
+/* Bulle présente : la fin de page défile au-dessus d'elle, rien ne reste caché dessous */
+body:not(.landscape-mode):has(#assistant-bulle:not([hidden])) .screen:not(#screen-vente,#screen-ca){padding-bottom:calc(var(--nav-h) + 84px)}

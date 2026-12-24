@@ -124,6 +124,7 @@ async function ouvrir({ role = 'manager', theme = 'dark', largeur = 390, hauteur
       let rep = [200, { ok: true, valid: true, user, token: jwt }];
       if (u.pathname === '/api/login' && corps.pin !== '1234') rep = [401, { error: 'Code PIN incorrect' }];
       if (u.pathname === '/api/sheets') { try { rep = repondre(sheets, ecritures, corps); } catch (e) { rep = [400, { error: e.message }]; } }
+      if (u.pathname === '/api/assistant') rep = etat.assistant ? await etat.assistant(corps) : [200, { reponse: 'Réponse de test' }];
       if (u.pathname === '/api/drive') rep = [200, { url: 'https://exemple.invalid/photo.jpg', webViewLink: 'https://exemple.invalid/photo.jpg' }];
       return route.fulfill({ status: rep[0], headers: cors, body: JSON.stringify(rep[1]) });
     }

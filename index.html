@@ -251,6 +251,26 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
   </div>
 </div>
 
+<!-- ══════ ASSISTANT (managers et administrateur) ══════ -->
+<button type="button" id="assistant-bulle" hidden onclick="ouvrirAssistant()" aria-label="Poser une question sur les données" title="Poser une question sur les données">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.8A8.4 8.4 0 1 1 21 11.5z"/><path d="M9 14v-2M12.5 14V9M16 14v-3.5"/></svg>
+</button>
+<section id="assistant" hidden role="dialog" aria-labelledby="assistant-titre">
+  <header class="assistant-tete">
+    <h2 id="assistant-titre">Assistant</h2>
+    <button type="button" class="btn btn-secondary" id="assistant-effacer" onclick="effacerAssistant()">Effacer</button>
+    <button type="button" class="btn-icone" onclick="fermerAssistant()" aria-label="Fermer l'assistant">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <div id="assistant-fil" aria-live="polite"></div>
+  <form class="assistant-saisie" onsubmit="event.preventDefault();demanderAssistant()">
+    <textarea id="assistant-question" rows="2" maxlength="500" placeholder="Votre question…" aria-label="Votre question"></textarea>
+    <button type="submit" class="btn btn-primary" id="assistant-envoyer">Envoyer</button>
+  </form>
+  <p class="assistant-note">Réponses générées par une IA (Claude, d'Anthropic) : vérifiez un chiffre important dans le Tableau de bord.</p>
+</section>
+
 <!-- ══════ BOTTOM NAV ══════ -->
 <nav id="bottom-nav" style="display:none">
   <div class="bnav-item active" id="bnav-vente" onclick="showScreen('vente')">
