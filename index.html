@@ -947,7 +947,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
       <button class="info-btn" onclick="showTooltip('stock')">i</button>
     </div>
     <div class="field" style="margin-bottom:8px">
-      <select id="stock-magasin" onchange="chargerStocks()"><option value="">— Choisir un magasin —</option></select>
+      <select id="stock-magasin" onchange="fermerCommande();chargerStocks()"><option value="">— Choisir un magasin —</option></select>
     </div>
     <button class="btn btn-secondary btn-full" onclick="chargerStocks()" style="justify-content:center;font-size:.8rem;gap:6px">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
@@ -988,7 +988,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
           <tbody id="etat-tbody"></tbody>
         </table>
       </div>
-      <button class="btn btn-primary btn-full" onclick="envoyerEtatStocks()" style="margin-top:12px">Enregistrer l'état des stocks</button>
+      <button class="btn btn-primary btn-full" id="btn-envoyer-etat" onclick="envoyerEtatStocks()" style="margin-top:12px">Enregistrer l'état des stocks</button>
     </div>
   </div>
 
@@ -1003,7 +1003,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
       <div id="commande-lignes"><div style="text-align:center;color:var(--muted);padding:20px">Chargement…</div></div>
       <div style="margin-top:12px;display:flex;gap:8px">
         <button class="btn btn-secondary" onclick="fermerCommande()" style="flex:1;justify-content:center">Annuler</button>
-        <button class="btn btn-primary" onclick="envoyerCommande()" style="flex:2;justify-content:center">Envoyer la demande</button>
+        <button class="btn btn-primary" id="btn-envoyer-commande" onclick="envoyerCommande()" style="flex:2;justify-content:center">Envoyer la demande</button>
       </div>
     </div>
   </div>
@@ -1036,7 +1036,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
       </div>
       <div id="transfert-lignes"></div>
       <button class="btn btn-secondary" onclick="ajouterLigneTransfert()" style="margin-bottom:10px;width:100%;justify-content:center;border-style:dashed;font-size:.82rem">+ Ajouter un produit</button>
-      <button class="btn btn-primary btn-full" onclick="envoyerTransfert()">Valider le transfert</button>
+      <button class="btn btn-primary btn-full" id="btn-envoyer-transfert" onclick="envoyerTransfert()">Valider le transfert</button>
     </div>
   </div>
 </div>

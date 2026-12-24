@@ -999,3 +999,16 @@ td.mono,.stat-card .value{white-space:nowrap}
 .notes-actuelle{font-size:.65rem;font-weight:600;color:var(--success);border:1px solid currentColor;border-radius:999px;padding:1px 7px}
 .notes-version ul{margin:0;padding-left:18px}
 .notes-version li{margin:3px 0;overflow-wrap:anywhere}
+
+/* ── Téléphone : éditeur de planning (un jour par ligne) et tableau des stocks ── */
+/* !important : ces tailles sont en style en ligne dans afficherEditeur */
+@media (max-width:700px){
+  .planning-edit-row{grid-template-columns:1fr;gap:8px}
+  .planning-edit-row > div{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center}
+  .planning-edit-row > div > div{font-size:.72rem!important;margin-bottom:0!important}
+  .planning-edit-row select{font-size:16px!important;padding:8px!important;margin-bottom:0!important}
+}
+/* Type, Quotité, HT et TTC masqués pour que Stock, Seuil et Statut tiennent à l'écran */
+@media (max-width:600px){
+  #stock-table :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(5),:nth-child(6)){display:none}
+}
