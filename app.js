@@ -3874,12 +3874,18 @@ async function validerVente() {
   demanderToken(()=>_doVente(date,vendeur,magasin,tdbId,produitLignes));
 }
 
+// Dernière vente en échec : { cle, numVente }. Le serveur a pu l'écrire sans que la réponse nous parvienne ;
+// un nouvel essai du même panier garde donc le même N°, pour la reconnaître au lieu de l'ajouter deux fois.
+let _venteEchouee = null;
+
 async function _doVente(date,vendeur,magasin,tdbId,produitLignes) {
   const btn = document.getElementById('btn-valider');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span> Envoi…';
   const now = new Date();
   // Numéro de ticket unique pour toute la vente (même N° pour tous les produits)
-  const numVente = date.replace(/-/g,'') + '-' + now.getHours().toString().padStart(2,'0') + now.getMinutes().toString().padStart(2,'0') + now.getSeconds().toString().padStart(2,'0');
+  const cle = JSON.stringify([date, vendeur, magasin, produitLignes]);
+  const reprise = _venteEchouee?.cle === cle;
+  const numVente = reprise ? _venteEchouee.numVente : date.replace(/-/g,'') + '-' + now.getHours().toString().padStart(2,'0') + now.getMinutes().toString().padStart(2,'0') + now.getSeconds().toString().padStart(2,'0');
   const [yyyy,mm,dd] = date.split('-');
   const dateFR = dd+'/'+mm+'/'+yyyy;
   let venteEcrite=false, erreurs=[];
@@ -3897,24 +3903,27 @@ async function _doVente(date,vendeur,magasin,tdbId,produitLignes) {
   ]);
 
   async function appendRows(sheetId, tab, startRow, rows) {
+    const estLaNotre = (vend, num) => String(num||'').trim() === numVente && normNom(vend||'') === normNom(vendeur);
     const existing = await sheetsGet(sheetId, `${tab}!A${startRow}:M`);
-    const dataCount = existing.filter(r=>r[0]||r[1]).length;
-    let num = dataCount + 1;
+    if (reprise) {
+      const deja = existing.findIndex(r => estLaNotre(r[2], r[4]));
+      if (deja >= 0) { venteEcrite = true; return startRow + deja; }
+    }
+    let num = existing.filter(r=>r[0]||r[1]).length + 1;
     const numbered = rows.map(r => [num++, ...r.slice(1)]);
-    await sheetsAppend(sheetId, `${tab}!A${startRow}:M`, numbered);
-    venteEcrite = true;
-    // Un autre vendeur a pu écrire entre la lecture et l'ajout : on relit pour retrouver NOS lignes
+    let echec = null;
+    try { await sheetsAppend(sheetId, `${tab}!A${startRow}:M`, numbered); venteEcrite = true; }
+    catch(e) { echec = e; }
+    // On relit pour retrouver NOS lignes : un autre vendeur a pu écrire entre la lecture et l'ajout,
+    // et un ajout signalé en échec (délai dépassé) a pu être écrit quand même
     try {
       const relues = await sheetsGet(sheetId, `${tab}!C${startRow}:E`);
-      const idx = relues.findIndex(r => String(r[2]||'').trim() === numVente && normNom(r[0]||'') === normNom(vendeur));
-      if (idx >= 0) return startRow + idx;
-    } catch(e) {
-      // La vente est bien écrite : le paiement retrouvera la ligne par le N° de vente
-      console.warn('Relecture de la vente:', e.message);
-      return null;
-    }
-    // Retourne le numéro de ligne sheet de la 1ère ligne ajoutée (pour paiement direct)
-    return startRow + dataCount;
+      const idx = relues.findIndex(r => estLaNotre(r[0], r[2]));
+      if (idx >= 0) { venteEcrite = true; return startRow + idx; }
+    } catch(e) { console.warn('Relecture de la vente:', e.message); }
+    if (echec) throw echec;
+    // Vente écrite mais ligne inconnue : ne pas la deviner, le paiement la cherchera par le N° de vente
+    return null;
   }
 
   // TdB Manager — 📥 Données brutes (ligne 6+)
@@ -3940,6 +3949,7 @@ async function _doVente(date,vendeur,magasin,tdbId,produitLignes) {
     } catch(e) {
       // Rien n'est écrit : on s'arrête là, le panier reste à l'écran pour réessayer
       if (!venteEcrite) {
+        _venteEchouee = { cle, numVente };
         btn.disabled=false; btn.innerHTML='Valider la commande';
         showToast('❌ Vente non enregistrée : '+e.message,'error');
         return;
@@ -3947,6 +3957,8 @@ async function _doVente(date,vendeur,magasin,tdbId,produitLignes) {
       erreurs.push('taux de promo non enregistré'); console.warn('Promo:', e);
     }
   }
+
+  _venteEchouee = null;
 
   // 3. Mise à jour stocks dans 📦 Stock Global
   if (tdbId) {
@@ -6216,9 +6228,9 @@ async function envoyerCA() {
   const date=document.getElementById('ca-date').value;
   const magasin=document.getElementById('ca-magasin').value.trim();
   const employe=document.getElementById('ca-employe').value.trim();
-  const cb=parseFloat(document.getElementById('m-cb').value)||0;
-  const esp=parseFloat(document.getElementById('m-esp').value)||0;
-  const autre=parseFloat(document.getElementById('m-autre').value)||0;
+  const cb=arrondi2(document.getElementById('m-cb').value);
+  const esp=arrondi2(document.getElementById('m-esp').value);
+  const autre=arrondi2(document.getElementById('m-autre').value);
   const total=arrondi2(cb+esp+autre);
   if (!date)    { showToast('⚠️ Date requise','error'); return; }
   if (!magasin) { showToast('⚠️ Magasin requis','error'); return; }

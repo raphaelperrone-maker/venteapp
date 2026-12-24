@@ -97,6 +97,33 @@ const scenarios = {
     check('[21] total du paiement à 2 décimales', total[0].replace(/\s/g, ' ') === '4,18 €' && total[1] === 4.18, total);
   },
 
+  // Réponse perdue : le serveur écrit la vente mais l'app reçoit une erreur (délai dépassé)
+  async reponsePerdue(b) {
+    await b.ecran('vente');
+    const stock = () => nombre(ligneStock(b, 'Miel de Provence', MAGASINS[0])[6]), s0 = stock(), n = lignesVente(b).length;
+    const ecrire = c => { b.sheets[VENTES].push(...c.values.map(v => [...v])); return 'délai dépassé'; };
+    const estAjout = c => c.action === 'append' && c.range.includes('Données brutes');
+    let perdu = false;
+    b.etat.panne = c => estAjout(c) && !perdu ? (perdu = true, ecrire(c)) : null;
+    await choisir(b, 'Miel de Provence', 1); await valider(b);
+    check('réponse perdue : la vente écrite est reconnue, stock décompté une fois', lignesVente(b).length === n + 1 && stock() === s0 - 1 && await b.page.evaluate(() => !!_paiementVenteCtx?.ligneSheet), [lignesVente(b).length - n, stock(), await toast(b)]);
+    await repondre(b, false); await b.page.evaluate(() => fermerPaiementModal());
+
+    // Ajout ET relecture en échec : l'app ne peut pas savoir ; le nouvel essai ne doit pas doubler la vente
+    perdu = false;
+    b.etat.panne = c => estAjout(c) && !perdu ? (perdu = true, ecrire(c)) : (perdu && /!C5:E/.test(c.range) ? 'Panne' : null);
+    await choisir(b, 'Miel de Provence', 2); await valider(b);
+    check('réponse perdue et relecture en panne : échec annoncé, panier gardé', /non enregistrée/.test(await toast(b)) && stock() === s0 - 1, await toast(b));
+    b.etat.panne = null; await b.page.clock.fastForward(5000); await valider(b); await repondre(b, false);
+    check('nouvel essai du même panier : pas de doublon, stock décompté une fois', lignesVente(b).length === n + 2 && stock() === s0 - 3, [lignesVente(b).length - n, stock()]);
+    await b.saisir('pm-cb', '25'); await b.page.evaluate(() => validerPaiementVente()); await pause(b);
+    check('nouvel essai : paiement sur la vente retrouvée', nombre(lignesVente(b).pop()[13]) === 25, lignesVente(b).pop());
+
+    // Deux ventes identiques à la suite restent deux ventes
+    for (let i = 0; i < 2; i++) { await b.page.clock.fastForward(2000); await choisir(b, 'Bougie ambre', 1); await valider(b); await repondre(b, true); await repondre(b, false); await b.page.evaluate(() => fermerPaiementModal()); }
+    check('deux ventes identiques réussies : deux lignes', lignesVente(b).length === n + 4, lignesVente(b).length - n);
+  },
+
   // [10] [11] Paiement
   async paiement(b) {
     await b.ecran('vente');
@@ -234,12 +261,13 @@ const scenarios = {
     await mettre(b, { 'ca-date': '2026-12-10', 'm-cb': '100', 'm-esp': '20.10', 'm-autre': '' }); await envoyer();
     r = suiviDuJour(b, 'M001')[0] || [];
     check('[3] renvoi du CA seul : les heures restent', r[4] === 2 && r[5] === '08:00-10:00' && r[6] === 120.1 && /1\.jpg/.test(r[7]), r);
-    await mettre(b, { 'ca-date': '2026-12-10', 'm-cb': '50', 'm-esp': '', 'm-autre': '', 'ca-magasin': MAGASINS[1] }); await envoyer();
+    await mettre(b, { 'ca-date': '2026-12-10', 'm-cb': '50.004', 'm-esp': '', 'm-autre': '', 'ca-magasin': MAGASINS[1] }); await envoyer();
     const question = await confirmation(b);
     check('[3] valeurs différentes : confirmation avant de remplacer', /120,10/.test(question) && question.includes(MAGASINS[1]) && suiviDuJour(b, 'M001')[0]?.[6] === 120.1, [question, suiviDuJour(b, 'M001')]);
     await repondre(b, false);
     check('[3] refus : rien n\'est remplacé, bouton réactivé', suiviDuJour(b, 'M001')[0]?.[6] === 120.1 && !await b.page.evaluate(() => document.getElementById('btn-envoyer-ca').disabled), suiviDuJour(b, 'M001'));
     await envoyer(); await repondre(b, true); await pause(b);
+    check('[21] fin de journée : chaque montant à 2 décimales', suiviDuJour(b, 'M001')[0]?.[8] === 50, suiviDuJour(b, 'M001'));
     check('[3] accord : remplacé', suiviDuJour(b, 'M001')[0]?.[6] === 50 && suiviDuJour(b, 'M001')[0]?.[11] === MAGASINS[1], suiviDuJour(b, 'M001'));
 
     // [9] une photo sur deux échoue
