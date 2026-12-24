@@ -4658,6 +4658,7 @@ async function _ouvrirTransfertDepuisCommande(magasin, cmds, mode) {
     const lignesTransfert = document.querySelectorAll('#transfert-lignes > div');
     const derniere = lignesTransfert[lignesTransfert.length - 1];
     if (!derniere) return;
+    derniere.dataset.commande = c.rowIdx;   // retrouve la commande même si le produit est choisi à la main
     const selProd = derniere.querySelector('select');
     const inputQte = derniere.querySelector('.stock-input');
     if (selProd) {
@@ -8444,7 +8445,7 @@ async function envoyerTransfert() {
     const prodNom = document.getElementById(`trf-prod-${id}`)?.value;
     const qty = parseFloat(document.getElementById(`trf-qty-${id}`)?.value);
     if (!prodNom || !qty || qty <= 0) continue;
-    transferts.push({prodNom, qty});
+    transferts.push({prodNom, qty, commande: div.dataset.commande});
   }
 
   if (!transferts.length) { showToast('⚠️ Aucun produit sélectionné','error'); return; }
@@ -8499,7 +8500,8 @@ async function envoyerTransfert() {
         try {
           for (const c of cmds) {
             // Seulement les produits réellement transférés : les autres restent « En cours »
-            const i = restants.findIndex(t => normNom(t.prodNom) === normNom(c.produit));
+            let i = restants.findIndex(t => t.commande === String(c.rowIdx));
+            if (i < 0) i = restants.findIndex(t => !t.commande && normNom(t.prodNom) === normNom(c.produit));   // ligne ajoutée à la main
             if (i < 0) continue;
             const [t] = restants.splice(i, 1); // même produit commandé deux fois : une ligne chacun
             await sheetsPut(tdbId, `Commande de stock!M${c.rowIdx}:O${c.rowIdx}`, [['Validée', source, t.qty]]);
@@ -8508,6 +8510,8 @@ async function envoyerTransfert() {
           if (nbValidees) {
             showToast(nbValidees === cmds.length ? '✅ Commande marquée comme validée !' : `✅ ${nbValidees} produit(s) validé(s) sur ${cmds.length} — le reste est toujours « En cours »`,'success');
             logAction('edit', `Commande validée`, `Magasin: ${commande.magasin||'—'} · ${nbValidees} produit(s) transféré(s)`);
+          } else {
+            showToast('⚠️ Stock transféré, mais aucun produit ne correspond à la commande : elle reste « En cours »','error');
           }
         } catch(e) {
           console.warn('MAJ commande:', e.message);

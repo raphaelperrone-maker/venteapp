@@ -71,6 +71,21 @@ const commandes = async () => {
     check('Transfert sans rapport : la commande reste « En cours »', b.sheets[CMD][1][12] === 'En cours', b.sheets[CMD][1]);
   });
 
+  await partie('Commande d\'un produit renommé', { role: 'admin' }, async b => {
+    b.sheets[CMD].splice(1, b.sheets[CMD].length - 1, ligneCommande('Ancien nom', LAVANDE, 4));
+    const ouvrirCommande = async () => { await b.page.evaluate(() => chargerCommandesManager()); await pause(b); await b.page.evaluate(m => validerCommande(m), LAVANDE); await pause(b, 300); await valeur(b, '#transfert-source', MISTRAL); };
+    await b.ecran('stock'); await ouvrirCommande();
+    // Ligne pré-remplie retirée, autre produit ajouté : rien ne correspond, il faut le dire
+    await b.page.evaluate(m => { document.querySelector('#transfert-lignes > div').remove(); ajouterLigneTransfert(); const d = document.querySelector('#transfert-lignes > div'); d.querySelector('select').value = m; d.querySelector('.stock-input').value = '1'; }, MIEL);
+    await b.page.evaluate(() => envoyerTransfert()); await pause(b, 800);
+    const t = await b.page.textContent('#toast');
+    check('Aucun produit ne correspond : la commande reste « En cours » et c\'est annoncé', b.sheets[CMD][1][12] === 'En cours' && /reste « En cours »/.test(t), [t, b.sheets[CMD][1]]);
+    await ouvrirCommande();
+    await b.page.evaluate(m => { document.querySelector('#transfert-lignes select').value = m; }, MIEL);
+    await b.page.evaluate(() => envoyerTransfert()); await pause(b, 800);
+    check('Produit choisi à la main : la commande est « Validée »', b.sheets[CMD][1][12] === 'Validée' && +b.sheets[CMD][1][14] === 4, b.sheets[CMD][1]);
+  });
+
   await partie('Échec du marquage', { role: 'admin' }, async b => {
     await b.ecran('stock');
     await b.page.evaluate(() => chargerCommandesManager()); await pause(b);
