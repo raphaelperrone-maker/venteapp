@@ -4650,7 +4650,7 @@ async function chargerCollabsGestion() {
       <div style="background:var(--surface);border-radius:8px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
         <div style="flex:1;min-width:0">
           <div style="font-weight:600;font-size:.85rem">${esc((r[1]||'').trim())} ${esc((r[0]||'').trim())}</div>
-          <div style="font-size:.72rem;color:var(--muted)">${esc((r[2]||'').trim())} — ${(r[14]||'NON').trim()==='OUI'?'Manager':'Vendeur'} — ${(r[15]||'').trim()||'Aucun magasin'}</div>
+          <div style="font-size:.72rem;color:var(--muted)">${esc((r[2]||'').trim())} — ${(r[14]||'NON').trim()==='OUI'?'Manager':'Vendeur'} — ${esc((r[15]||'').trim())||'Aucun magasin'}</div>
           ${_pinsVisibles ? `<div style="font-size:.72rem;color:var(--accent3);font-family:var(--font-num);display:flex;align-items:center;gap:6px;margin-top:2px">
             PIN <span id="pin-val-${i}" style="display:none">${esc((r[4]||'—').trim())}</span>
             <span id="pin-mask-${i}">••••••</span>
@@ -4664,11 +4664,32 @@ async function chargerCollabsGestion() {
   } catch(e) { div.innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`; }
 }
 
+// Prépare une valeur du Sheet pour un <input type="number">, qui REFUSE les virgules françaises
+// ("12,50" → champ vide, donc valeur effacée à l'enregistrement).
+// garderZero : pour les champs où 0 est une vraie valeur (taux, seuil).
+function numPourInput(v, garderZero = false) {
+  if (v === undefined || v === null || !/\d/.test(String(v))) return '';
+  const n = parseFR(v); // parseFR gère "1 234,56", "1234.56", "12 €", "5 %"…
+  return (isNaN(n) || (n === 0 && !garderZero)) ? '' : String(n);
+}
+
+// Options d'une liste. Une valeur du Sheet absente de la liste y est ajoutée :
+// sinon le navigateur choisit la première option et l'enregistrement la remplace sans prévenir.
+function optionsAvecValeur(liste, valeur) {
+  const v = (valeur||'').trim();
+  const trouve = v ? (liste.find(x => x === v) ?? liste.find(x => normNom(x) === normNom(v))) : undefined;
+  const choix = trouve ?? v;
+  return (v && trouve === undefined ? [...liste, v] : liste)
+    .map(x => `<option value="${esc(x)}" ${v && x===choix?'selected':''}>${esc(x)}</option>`).join('');
+}
+
 async function ouvrirFormulaireCollab(rowIdx=null) {
   const dbId = getConfig('cfg-db-id');
   let d = {};
   if (rowIdx) {
-    const rows = await sheetsGet(dbId, `Collaborateurs (à mettre à jour)!A${rowIdx}:U${rowIdx}`);
+    let rows;
+    try { rows = await sheetsGet(dbId, `Collaborateurs (à mettre à jour)!A${rowIdx}:U${rowIdx}`); }
+    catch(e) { showToast('❌ ' + e.message, 'error'); return; }
     const r = rows[0] || [];
     d = {
       nom:r[0]||'', prenom:r[1]||'', matricule:r[2]||'', numMat:r[3]||'',
@@ -4681,20 +4702,13 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
       _rawRow: r
     };
   }
-  if (!rowIdx) {
-    const dbId2 = getConfig('cfg-db-id');
-    const allRows = await sheetsGet(dbId2, 'Collaborateurs (à mettre à jour)!C2:D200');
-    const nums = allRows.map(r => parseInt(r[1]||r[0]||'0')).filter(n => !isNaN(n) && n > 0);
-    const nextNum = nums.length ? Math.max(...nums) + 1 : 1;
-    d._nextNum = nextNum;
-  }
   gestionModeEdit = { type:'collab', rowIdx, d };
   document.getElementById('gestion-modal-titre').textContent = rowIdx ? 'Modifier le collaborateur' : 'Nouveau collaborateur';
   document.getElementById('gestion-modal-contenu').innerHTML = `
     <div style="font-size:.72rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Identité</div>
     <div class="row2f">
-      <div class="field"><label>Nom</label><input id="gf-nom" value="${d.nom||''}"></div>
-      <div class="field"><label>Prénom</label><input id="gf-prenom" value="${d.prenom||''}"></div>
+      <div class="field"><label>Nom</label><input id="gf-nom" value="${esc(d.nom||'')}"></div>
+      <div class="field"><label>Prénom</label><input id="gf-prenom" value="${esc(d.prenom||'')}"></div>
     </div>
     <div class="row2f">
       <div class="field"><label>Sexe</label>
@@ -4704,32 +4718,32 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
         </select>
       </div>
       <div class="field"><label>Date de naissance</label>
-        <input id="gf-datenaissance" type="date" value="${d.dateNaissance ? (() => { try { const p=d.dateNaissance.split('/'); return p.length===3?p[2]+'-'+p[1]+'-'+p[0]:d.dateNaissance; } catch(e){return '';} })() : ''}">
+        <input id="gf-datenaissance" type="date" value="${d.dateNaissance ? esc((() => { try { const p=d.dateNaissance.split('/'); return p.length===3?p[2]+'-'+p[1]+'-'+p[0]:d.dateNaissance; } catch(e){return '';} })()) : ''}">
       </div>
     </div>
 
     <div style="font-size:.72rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;margin-top:4px">Adresse</div>
     <div class="row2f">
-      <div class="field"><label>Ville</label><input id="gf-ville" value="${d.ville||''}"></div>
-      <div class="field"><label>Code postal</label><input id="gf-cp" value="${d.cp||''}"></div>
+      <div class="field"><label>Ville</label><input id="gf-ville" value="${esc(d.ville||'')}"></div>
+      <div class="field"><label>Code postal</label><input id="gf-cp" value="${esc(d.cp||'')}"></div>
     </div>
     <div class="row2f">
-      <div class="field" style="flex:0 0 80px"><label>N° rue</label><input id="gf-numrue" value="${d.numRue||''}"></div>
+      <div class="field" style="flex:0 0 80px"><label>N° rue</label><input id="gf-numrue" value="${esc(d.numRue||'')}"></div>
       <div class="field" style="flex:0 0 100px"><label>Type rue</label>
         <select id="gf-typerue">
-          ${['Rue','Avenue','Boulevard','Impasse','Allée','Chemin','Place','Route'].map(t=>`<option ${t===(d.typeRue||'Rue')?'selected':''}>${t}</option>`).join('')}
+          ${optionsAvecValeur(['Rue','Avenue','Boulevard','Impasse','Allée','Chemin','Place','Route'], d.typeRue||'Rue')}
         </select>
       </div>
-      <div class="field"><label>Nom de rue</label><input id="gf-nomrue" value="${d.nomRue||''}"></div>
+      <div class="field"><label>Nom de rue</label><input id="gf-nomrue" value="${esc(d.nomRue||'')}"></div>
     </div>
 
     <div style="font-size:.72rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;margin-top:4px">Accès & Rôle</div>
     <div class="row2f">
-      <div class="field"><label>Matricule ${rowIdx?'':'<span style="color:var(--muted);font-size:.7rem">(auto)</span>'}</label>
-        <input id="gf-matricule" value="${d.matricule||''}" ${rowIdx?'readonly style="opacity:.6"':''} oninput="this.value=this.value.toUpperCase()" placeholder="${rowIdx?'':'ex: PF020'}">
+      <div class="field"><label>Matricule ${rowIdx?'':'<span style="color:var(--muted);font-size:.7rem">(obligatoire)</span>'}</label>
+        <input id="gf-matricule" value="${esc(d.matricule||'')}" ${d.matricule?'readonly style="opacity:.6"':''} oninput="this.value=this.value.toUpperCase()" placeholder="${d.matricule?'':'ex: PF020'}">
       </div>
       <div class="field"><label>PIN</label>
-        <input id="gf-pin" type="password" value="${d.pin||''}" placeholder="${rowIdx?'Laisser vide = inchangé':'Nouveau PIN'}">
+        <input id="gf-pin" type="password" value="${esc(d.pin||'')}" placeholder="${rowIdx?'Laisser vide = inchangé':'Nouveau PIN'}">
       </div>
     </div>
     <div class="row2f">
@@ -4751,7 +4765,7 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
     <div class="field"><label>Magasin principal</label>
       <select id="gf-magasin">
         <option value="">— Aucun —</option>
-        ${magasinsList.map(m=>`<option value="${m}" ${m===d.magasin?'selected':''}>${m}</option>`).join('')}
+        ${optionsAvecValeur(magasinsList, d.magasin)}
       </select>
     </div>
     <div class="row2f">
@@ -4762,7 +4776,7 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
         </select>
       </div>
       <div class="field" id="gf-pctca-wrap"><label>% CA</label>
-        <input id="gf-pctca" type="number" step="0.1" min="0" max="100" value="${d.pctCA||''}" placeholder="ex: 5">
+        <input id="gf-pctca" type="number" step="0.1" min="0" max="100" value="${numPourInput(d.pctCA, true)}" placeholder="ex: 5">
       </div>
     </div>
     <div class="row2f">
@@ -4770,13 +4784,13 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
         <label style="display:flex;align-items:center;gap:5px">
           Salaire horaire <span style="font-size:.62rem;font-family:var(--font-num);color:var(--accent3)">Col. T</span>
         </label>
-        <input id="gf-salaire-horaire" type="number" step="0.01" min="0" value="${d.salaireHoraire||''}" placeholder="ex: 12.50 €/h">
+        <input id="gf-salaire-horaire" type="number" step="0.01" min="0" value="${numPourInput(d.salaireHoraire, true)}" placeholder="ex: 12.50 €/h">
       </div>
       <div class="field">
         <label style="display:flex;align-items:center;gap:5px">
           Salaire % CA <span style="font-size:.62rem;font-family:var(--font-num);color:var(--accent3)">Col. U</span>
         </label>
-        <input id="gf-salaire-pct" type="number" step="0.1" min="0" max="100" value="${d.salaireCA||''}" placeholder="ex: 3 %">
+        <input id="gf-salaire-pct" type="number" step="0.1" min="0" max="100" value="${numPourInput(d.salaireCA, true)}" placeholder="ex: 3 %">
       </div>
     </div>
   `;
@@ -4791,7 +4805,7 @@ async function supprimerProduitGestion(rowIdx, nom) {
     // Effacer la ligne complète (A→H) pour ne pas décaler les autres
     await sheetsPut(dbId, `Produit (à mettre à jour)!A${rowIdx}:K${rowIdx}`, [Array(11).fill('')]);
     logAction('delete', `Produit supprimé`, nom);
-    showToast(`🗑️ "${esc(nom)}" supprimé`, 'success');
+    showToast(`🗑️ "${nom}" supprimé`, 'success');
     // Retirer la ligne locale sans recharger depuis le sheet (évite reset des filtres)
     const pos = _rowsProduitsIdx.indexOf(rowIdx);
     if (pos >= 0) { _rowsProduits.splice(pos, 1); _rowsProduitsIdx.splice(pos, 1); }
@@ -4856,9 +4870,6 @@ async function confirmerPINManager() {
     // PIN correct → afficher les PINs
     _pinsVisibles = true;
     fermerGestionModal();
-    // Remettre le bouton normal
-    document.getElementById('gestion-modal-btn').textContent = 'Enregistrer';
-    document.getElementById('gestion-modal-btn').onclick = sauvegarderGestion;
     // Recharger la liste avec PINs visibles
     chargerCollabsGestion();
   } catch(e) {
@@ -4978,11 +4989,11 @@ function renderListeProduits() {
       <div style="min-width:0;flex:1">
         <div style="font-weight:600;font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:6px">
           ${esc((r[0]||'').trim())}
-          ${code ? `<span style="font-family:var(--font-num);font-size:.65rem;color:var(--muted);background:var(--card);padding:1px 5px;border-radius:4px">#${code}</span>` : ''}
+          ${code ? `<span style="font-family:var(--font-num);font-size:.65rem;color:var(--muted);background:var(--card);padding:1px 5px;border-radius:4px">#${esc(code)}</span>` : ''}
         </div>
-        <div style="font-size:.72rem;color:var(--muted)">${esc((r[1]||'').trim())} — ${esc((r[2]||'').trim())} — TVA ${esc(r[3]||'')}${cat ? ` · <span style="color:var(--accent3)">${cat}</span>` : ''}</div>
+        <div style="font-size:.72rem;color:var(--muted)">${esc((r[1]||'').trim())} — ${esc((r[2]||'').trim())} — TVA ${esc(r[3]||'')}${cat ? ` · <span style="color:var(--accent3)">${esc(cat)}</span>` : ''}</div>
         <div style="display:flex;gap:10px;font-size:.72rem;margin-top:2px">
-          <span style="color:var(--accent)">Vente: ${r[5]||'—'} € TTC</span>
+          <span style="color:var(--accent)">Vente: ${esc(r[5]||'—')} € TTC</span>
           ${achat > 0 ? `<span style="color:var(--muted)">Achat: ${achat.toLocaleString('fr-FR',FR2)} € HT</span>` : ''}
           ${marge !== null ? `<span style="color:${marge>=0?'var(--success)':'var(--danger)'}">Marge: ${marge.toLocaleString('fr-FR',FR2)} € (${margeP.toLocaleString('fr-FR',FR0)} %)</span>` : ''}
         </div>
@@ -4999,12 +5010,16 @@ async function ouvrirFormulaireProduit(rowIdx=null) {
   const dbId = getConfig('cfg-db-id');
   let r = [];
   if (rowIdx) {
-    const rows = await sheetsGet(dbId, `Produit (à mettre à jour)!A${rowIdx}:K${rowIdx}`);
+    let rows;
+    try { rows = await sheetsGet(dbId, `Produit (à mettre à jour)!A${rowIdx}:K${rowIdx}`); }
+    catch(e) { showToast('❌ ' + e.message, 'error'); return; }
     r = rows[0] || [];
   }
   gestionModeEdit = { type:'produit', rowIdx, r };
   document.getElementById('gestion-modal-titre').textContent = rowIdx ? 'Modifier le produit' : 'Nouveau produit';
+  // Le Sheet contient 0.2, 20 ou « 20 % » selon les lignes : comparer les taux, pas les textes
   const tvaActuel = (r[3]||'20%').toString().trim();
+  const tvaConnue = [['5,5%',.055],['10%',.1],['20%',.2]].find(([, t]) => Math.abs(tauxTVA(tvaActuel) - t) < .001)?.[0];
 
   // Types existants depuis le catalogue en mémoire + types par défaut
   const typesSuggeres = [...new Set([
@@ -5025,18 +5040,20 @@ async function ouvrirFormulaireProduit(rowIdx=null) {
       <input id="gf-type" value="${esc((r[1]||'').trim())}" placeholder="ex: Fromage, Nougat, Huile…"
         list="types-produit-list" autocomplete="off">
       <datalist id="types-produit-list">
-        ${typesSuggeres.map(t => `<option value="${t}">`).join('')}
+        ${typesSuggeres.map(t => `<option value="${esc(t)}">`).join('')}
       </datalist>
     </div>
     <div class="field"><label>Quotité</label>
       <select id="gf-quotite">
-        ${['Kilogramme','Unité','Litre'].map(q=>`<option value="${q}" ${q===(r[2]||'Kilogramme')?'selected':''}>${q}</option>`).join('')}
+        ${optionsAvecValeur(['Kilogramme','Unité','Litre'], r[2]||'Kilogramme')}
       </select>
     </div>
     <div class="field"><label>Taux TVA</label>
       <select id="gf-tva" onchange="calcPrixHT()">
-        <option value="5,5%" ${tvaActuel==='5,5%'||tvaActuel==='5.5%'?'selected':''}>5,5% (fromages, produits alimentaires de base)</option>
-        <option value="20%" ${tvaActuel==='20%'?'selected':''}>20% (autres produits)</option>
+        <option value="5,5%" ${tvaConnue==='5,5%'?'selected':''}>5,5% (fromages, produits alimentaires de base)</option>
+        <option value="10%" ${tvaConnue==='10%'?'selected':''}>10%</option>
+        <option value="20%" ${tvaConnue==='20%'?'selected':''}>20% (autres produits)</option>
+        ${tvaConnue ? '' : `<option value="${esc(tvaActuel)}" selected>${esc(tvaActuel)}</option>`}
       </select>
     </div>
     <div class="field"><label>Prix TTC (€) <span style="color:var(--muted);font-size:.72rem">— saisir ce montant</span></label>
@@ -5046,7 +5063,7 @@ async function ouvrirFormulaireProduit(rowIdx=null) {
       <input id="gf-pht" type="number" step="0.01" value="${parseFR(r[4]||'0').toFixed(2)||''}" readonly style="opacity:.6;background:var(--surface)">
     </div>
     <div class="field"><label>Seuil d'alerte stock</label>
-      <input id="gf-seuil" type="number" step="0.1" value="${esc(r[6]||'')}" placeholder="ex: 5 (laisser vide = aucun)">
+      <input id="gf-seuil" type="number" step="0.1" value="${numPourInput(r[6], true)}" placeholder="ex: 5 (laisser vide = aucun)">
     </div>
     <div class="field" style="margin-bottom:0">
       <label style="display:flex;align-items:center;gap:6px">
@@ -5057,7 +5074,7 @@ async function ouvrirFormulaireProduit(rowIdx=null) {
         placeholder="ex: Fromage de chèvre, AOP, Bio…"
         list="cats-produit-list" autocomplete="off">
       <datalist id="cats-produit-list">
-        ${catsSuggeres.map(c => `<option value="${c}">`).join('')}
+        ${catsSuggeres.map(c => `<option value="${esc(c)}">`).join('')}
       </datalist>
     </div>
     <div class="field" style="margin-top:8px">
@@ -5116,7 +5133,9 @@ async function ouvrirFormulaireMagasin(rowIdx=null) {
   const dbId = getConfig('cfg-db-id');
   let r = [];
   if (rowIdx) {
-    const rows = await sheetsGet(dbId, `Magasin (à mettre à jour)!A${rowIdx}:E${rowIdx}`);
+    let rows;
+    try { rows = await sheetsGet(dbId, `Magasin (à mettre à jour)!A${rowIdx}:E${rowIdx}`); }
+    catch(e) { showToast('❌ ' + e.message, 'error'); return; }
     r = rows[0] || [];
   }
   gestionModeEdit = { type:'magasin', rowIdx, r };
@@ -5125,13 +5144,13 @@ async function ouvrirFormulaireMagasin(rowIdx=null) {
     <div class="field"><label>Nom du magasin</label><input id="gf-nom" value="${esc(r[0]||'')}" placeholder="ex: Maison Perrert Grasse"></div>
     <div class="field"><label>Entreprise</label>
       <select id="gf-entreprise">
-        ${Object.keys(SOCIETES).map(s=>`<option value="${s}" ${s===r[1]?'selected':''}>${s}</option>`).join('')}
+        ${optionsAvecValeur(Object.keys(SOCIETES), r[1])}
       </select>
     </div>
     <div class="row2f">
       <div class="field"><label>Type de magasin</label>
         <select id="gf-type">
-          ${['Confiserie','Couteau','Epiecierie fine','Parfums','Cosmetique','Service','Divers'].map(t=>`<option value="${t}" ${t===(r[2]||'')?'selected':''}>${t}</option>`).join('')}
+          ${optionsAvecValeur(['Confiserie','Couteau','Epiecierie fine','Parfums','Cosmetique','Service','Divers'], r[2])}
         </select>
       </div>
       <div class="field"><label>Région</label>
@@ -5185,7 +5204,7 @@ async function chargerSuiviGestion() {
     const sel = document.getElementById('suivi-filtre-collab');
     const noms = [...new Set(_suiviRows.map(r => ((r[1]||'').trim()+' '+(r[0]||'').trim()).trim()).filter(Boolean))].sort();
     sel.innerHTML = '<option value="">Tous les collaborateurs</option>' +
-      noms.map(n => `<option value="${n}">${n}</option>`).join('');
+      noms.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
 
     // Dates par défaut : J-30 à aujourd'hui
     const today = todayLocal();
@@ -5235,6 +5254,20 @@ function filtrerSuivi() {
   afficherSuivi(rows);
 }
 
+// Heures décimales d'après "10:00-19:00" ou "10:00-14:00 / 15:00-19:00" (0 si illisible)
+function heuresDepuisHoraires(horaires) {
+  let totalMinH = 0;
+  horaires.split(/\s*[\/,;]\s*/).forEach(p => {
+    const m = p.match(/(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
+    if (m) {
+      const debut = +m[1]*60 + +m[2];
+      const fin   = +m[3]*60 + +m[4];
+      if (fin > debut) totalMinH += fin - debut;
+    }
+  });
+  return totalMinH / 60;
+}
+
 function afficherSuivi(rows) {
   const div = document.getElementById('liste-suivi');
   if (!rows.length) {
@@ -5256,22 +5289,10 @@ function afficherSuivi(rows) {
     const heuresRaw  = r[4] !== undefined && r[4] !== '' ? parseFR(r[4]) : null;
     const horaires   = (r[5]||'').trim();
 
-    // Recalculer depuis le texte horaires si disponible (plus fiable que la col E)
-    // Format attendu : "10:00-19:00" ou "10:00-14:00 / 15:00-19:00"
+    // La colonne E fait foi (parseFR lit aussi le format Durée « 8:06:00 ») ;
+    // le texte des horaires ne sert que si elle est vide.
     let heures = heuresRaw;
-    if (horaires) {
-      const plages = horaires.split(/\s*[\/,;]\s*/);
-      let totalMinH = 0;
-      plages.forEach(p => {
-        const m = p.match(/(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
-        if (m) {
-          const debut = +m[1]*60 + +m[2];
-          const fin   = +m[3]*60 + +m[4];
-          if (fin > debut) totalMinH += fin - debut;
-        }
-      });
-      if (totalMinH > 0) heures = totalMinH / 60; // priorité au texte horaires
-    }
+    if (horaires && !(heuresRaw > 0)) heures = heuresDepuisHoraires(horaires) || heuresRaw;
     const ca     = r[6] !== undefined && r[6] !== '' ? parseFR(r[6]) : null;
     const urls   = (r[7]||'').trim();
     const cb     = r[8]  !== undefined && r[8]  !== '' ? parseFR(r[8])  : null;
@@ -5316,42 +5337,39 @@ function afficherSuivi(rows) {
   }).join('');
 }
 
+// Relit la ligne et vérifie que c'est toujours la journée attendue : un autre appareil a pu
+// décaler les lignes depuis le chargement. Sinon : prévient, recharge la liste et renvoie null.
+async function lireLigneSuivi(tdbId, rowIdx, attendue) {
+  const rows = await sheetsGet(tdbId, `Suivi collaborateurs!A${rowIdx}:L${rowIdx}`);
+  const r = rows[0] || [];
+  // Nom, prénom, matricule, date, magasin
+  if (attendue && [0, 1, 2, 3, 11].every(c => String(r[c]||'').trim() === String(attendue[c]||'').trim())) return r;
+  showToast('⚠️ La liste a changé, action annulée. Rechargement…', 'error');
+  chargerSuiviGestion();
+  return null;
+}
+
 async function supprimerSuivi(rowIdx, nomComplet, date) {
-  if (!await confirmer(`Supprimer la journée du ${date} pour ${esc(nomComplet)} ?
+  const attendue = _suiviRows.find(r => r._sheetRow === rowIdx);
+  if (!await confirmer(`Supprimer la journée du ${date} pour ${nomComplet} ?
 
 Cette action est irréversible.`)) return;
 
   const tdbId = getConfig('cfg-tdb-id');
   if (!tdbId) { showToast('⚠️ ID TdB non configuré', 'error'); return; }
 
-  const TAB      = 'Suivi collaborateurs';
-  const START_ROW = 2; // données à partir de la ligne 2
-
   try {
     showToast('⏳ Suppression en cours…', 'info');
+    if (!await lireLigneSuivi(tdbId, rowIdx, attendue)) return;
 
-    // 1. Lire toutes les lignes
-    const allRaw = await sheetsGet(tdbId, `${TAB}!A${START_ROW}:L`);
+    // Vider la ligne sans décaler les autres : une seule écriture, donc aucune perte si elle échoue
+    await sheetsPut(tdbId, `Suivi collaborateurs!A${rowIdx}:L${rowIdx}`, [Array(12).fill('')]);
 
-    // 2. Supprimer la ligne ciblée (rowIdx est 1-based dans le sheet)
-    const idxInArray = rowIdx - START_ROW; // index 0-based dans allRaw
-    if (idxInArray >= 0 && idxInArray < allRaw.length) {
-      allRaw.splice(idxInArray, 1);
-    } else {
-      showToast('⚠️ Ligne introuvable', 'error');
-      return;
-    }
-
-    // 3. Effacer et réécrire
-    await sheetsClear(tdbId, `${TAB}!A${START_ROW}:L500000`);
-    if (allRaw.length) {
-      await sheetsPut(tdbId, `${TAB}!A${START_ROW}`, allRaw);
-    }
-
+    // esc() conservé ici : l'écran Logs affiche le détail sans l'échapper
     logAction('delete', 'Entrée Suivi supprimée', `${esc(nomComplet)} · ${date} · ligne ${rowIdx}`);
-    showToast(`🗑️ Entrée supprimée (${esc(nomComplet)} — ${date})`, 'success');
+    showToast(`🗑️ Entrée supprimée (${nomComplet} — ${date})`, 'success');
 
-    // 4. Recharger le suivi pour resynchroniser
+    // Recharger le suivi pour resynchroniser
     await chargerSuiviGestion();
   } catch(e) {
     showToast('❌ ' + e.message, 'error');
@@ -5362,8 +5380,10 @@ Cette action est irréversible.`)) return;
 async function ouvrirModifSuivi(rowIdx) {
   const tdbId = getConfig('cfg-tdb-id');
   // Lire toutes les colonnes A→L
-  const row = await sheetsGet(tdbId, `Suivi collaborateurs!A${rowIdx}:L${rowIdx}`);
-  const r = row[0] || [];
+  let r;
+  try { r = await lireLigneSuivi(tdbId, rowIdx, _suiviRows.find(x => x._sheetRow === rowIdx)); }
+  catch(e) { showToast('❌ ' + e.message, 'error'); return; }
+  if (!r) return;
 
   const heuresDecimal = r[4] !== undefined && r[4] !== '' ? parseFR(r[4]) : null;
   // Afficher en format "7h10" plutôt que "7.1666..." pour éviter la confusion
@@ -5373,14 +5393,6 @@ async function ouvrirModifSuivi(rowIdx) {
   const horaires = (r[5]||'').toString();
   const urls     = (r[7]||'').toString();
   const magasin  = (r[11]||'').toString();
-
-  // ⚠️ Les inputs type="number" REFUSENT les virgules françaises ("12,50" → champ vide).
-  // On normalise systématiquement : virgule → point, espaces/€ retirés.
-  const numPourInput = v => {
-    if (v === undefined || v === null || v === '') return '';
-    const n = parseFR(v); // parseFR gère "1 234,56", "1234.56", "12 €"…
-    return (isNaN(n) || n === 0) ? '' : String(n);
-  };
 
   const caRaw = parseFR(r[6]) || 0;   // CA total (col G)
   let cb      = numPourInput(r[8]);   // col I
@@ -5495,11 +5507,14 @@ async function sauvegarderSuivi() {
   const magasin  = document.getElementById('suivi-edit-magasin')?.value.trim() || r[11]||'';
   const heuresTexte = document.getElementById('suivi-edit-heures').value.trim();
   // Convertir "7h10", "7:10", "7.25" → décimal propre → ex: 7.1666...
-  const heuresDecimal = heuresTexte ? parseFR(heuresTexte) : null;
+  let heuresDecimal = heuresTexte ? parseFR(heuresTexte) : null;
+  const horaires = document.getElementById('suivi-edit-horaires').value.trim();
+  // Horaires corrigés sans toucher aux heures → les heures suivent
+  const heuresInchangees = heuresTexte === minutesEnHeuresInput(parseFR(r[4]));
+  if (heuresInchangees && horaires !== String(r[5]||'').trim()) heuresDecimal = heuresDepuisHoraires(horaires) || heuresDecimal;
   const heures = heuresDecimal !== null && heuresDecimal > 0
     ? +heuresDecimal.toFixed(4)   // nombre pur, évite format Durée Google Sheets
     : '';
-  const horaires = document.getElementById('suivi-edit-horaires').value.trim();
   const urls     = document.getElementById('suivi-edit-urls').value.trim();
 
   // Normaliser en nombres purs (parseFR gère virgule ET point).
@@ -5523,6 +5538,7 @@ async function sauvegarderSuivi() {
   ];
 
   try {
+    if (!await lireLigneSuivi(tdbId, rowIdx, r)) { fermerGestionModal(); return; }
     await sheetsPut(tdbId, `Suivi collaborateurs!A${rowIdx}:L${rowIdx}`, [newRow]);
     showToast('✅ Suivi mis à jour', 'success');
     logAction('edit', `Suivi collaborateur modifié`, `${esc(r[1]||'')} ${esc(r[0]||'')} · ${esc(r[3]||'')} · ${heures}h · CA ${caFinal}€`);
@@ -5539,12 +5555,24 @@ async function sauvegarderGestion() {
   if (type === 'suivi') { await sauvegarderSuivi(); return; }
   const dbId = getConfig('cfg-db-id');
   const btn = document.getElementById('gestion-modal-btn');
+  const val = id => document.getElementById(id).value.trim();
+  let manque = '';
+  if (type === 'collab' && !rowIdx && !(val('gf-nom') && val('gf-matricule') && val('gf-pin'))) manque = 'Nom, matricule et PIN obligatoires';
+  if ((type === 'produit' || type === 'magasin') && !val('gf-nom')) manque = 'Nom obligatoire';
+  if (type === 'notif' && !val('gf-message')) manque = 'Message obligatoire';
+  if (manque) { showToast('⚠️ ' + manque, 'error'); return; }
   btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
 
   try {
     let row = [], range = '';
 
     if (type === 'collab') {
+      // Matricule saisi (création ou fiche qui n'en avait pas) : il sert d'identifiant, il doit être unique
+      const matricule = val('gf-matricule');
+      if (!d.matricule && matricule) {
+        const existants = await sheetsGet(dbId, 'Collaborateurs (à mettre à jour)!C2:C500');
+        if (existants.some(x => normNom(x[0]) === normNom(matricule))) throw new Error(`Le matricule ${matricule} est déjà utilisé`);
+      }
       const pin = document.getElementById('gf-pin').value.trim();
       const nomComplet = (document.getElementById('gf-prenom').value.trim() + ' ' + document.getElementById('gf-nom').value.trim()).trim();
       // Récupérer la date de naissance depuis l'input date (YYYY-MM-DD → DD/MM/YYYY)
@@ -5664,6 +5692,9 @@ async function sauvegarderGestion() {
 function fermerGestionModal() {
   document.getElementById('gestion-modal').style.display = 'none';
   gestionModeEdit = null;
+  // La fenêtre PINs détourne ce bouton : toujours le remettre en état, même après « Annuler »
+  const btn = document.getElementById('gestion-modal-btn');
+  btn.textContent = 'Enregistrer'; btn.onclick = sauvegarderGestion; btn.disabled = false;
 }
 
 
@@ -5674,6 +5705,7 @@ async function chargerNotifsGestion() {
   div.innerHTML = '<div style="text-align:center;padding:20px"><div class="spinner" style="color:var(--accent)"></div></div>';
   try {
     const rows = await sheetsGet(dbId, '⚙️ Notifications!A2:F50');
+    rows.forEach((r, i) => { r._sheetRow = i + 2; }); // vrai n° de ligne avant filtrage
     if (!rows.filter(r=>r[0]).length) {
       div.innerHTML = '<p style="color:var(--muted);text-align:center;padding:20px">Aucune notification configurée</p>';
       return;
@@ -5687,11 +5719,11 @@ async function chargerNotifsGestion() {
             <div style="font-weight:600;font-size:.82rem">${esc((r[3]||'').trim())}</div>
             <div style="font-size:.72rem;color:var(--muted);margin-top:2px">
               ${esc((r[0]||'').trim())} — ${esc((r[1]||'').trim())} à ${esc((r[2]||'').trim())}
-              — <span style="color:${dest.toLowerCase()==='manager'?'var(--accent2)':'var(--accent)'}">${dest}</span>
+              — <span style="color:${dest.toLowerCase()==='manager'?'var(--accent2)':'var(--accent)'}">${esc(dest)}</span>
             </div>
             <div style="font-size:.7rem;color:${actif?'var(--success)':'var(--danger)'};margin-top:2px">${actif?'Active':'Désactivée'}</div>
           </div>
-          <button class="btn btn-secondary" style="font-size:.72rem;padding:5px 8px;flex-shrink:0" onclick="ouvrirFormulaireNotif(${i+2})">${ic('modifier')}</button>
+          <button class="btn btn-secondary" style="font-size:.72rem;padding:5px 8px;flex-shrink:0" onclick="ouvrirFormulaireNotif(${r._sheetRow})">${ic('modifier')}</button>
         </div>`;
     }).join('');
   } catch(e) { div.innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`; }
@@ -5701,7 +5733,9 @@ async function ouvrirFormulaireNotif(rowIdx=null) {
   const dbId = getConfig('cfg-db-id');
   let r = [];
   if (rowIdx) {
-    const rows = await sheetsGet(dbId, `⚙️ Notifications!A${rowIdx}:F${rowIdx}`);
+    let rows;
+    try { rows = await sheetsGet(dbId, `⚙️ Notifications!A${rowIdx}:F${rowIdx}`); }
+    catch(e) { showToast('❌ ' + e.message, 'error'); return; }
     r = rows[0] || [];
   }
   gestionModeEdit = { type:'notif', rowIdx };
@@ -5753,9 +5787,8 @@ function calcPrixHT() {
   const margeEl = document.getElementById('gf-marge-preview');
   if (!pttcEl || !phtEl || !tvaEl) return;
   const pttc   = parseFloat(pttcEl.value) || 0;
-  const tvaStr = tvaEl.value.replace(/%/g,'').replace(/,/g,'.').trim();
-  const tva    = parseFloat(tvaStr) / 100 || 0;
-  const pht    = pttc > 0 && tva > 0 ? pttc / (1 + tva) : 0;
+  const tva    = tauxTVA(tvaEl.value);
+  const pht    = pttc > 0 ? pttc / (1 + tva) : 0;
   if (pht > 0) phtEl.value = pht.toFixed(2);
 
   // Aperçu marge brute si prix d'achat renseigné
@@ -5790,7 +5823,7 @@ async function chargerStocksGestion() {
     if (sel) {
       const curVal = sel.value;
       sel.innerHTML = '<option value="">Tous les magasins</option>' +
-        magasins.map(m => `<option value="${m}" ${m===curVal?'selected':''}>${m}</option>`).join('');
+        magasins.map(m => `<option value="${esc(m)}" ${m===curVal?'selected':''}>${esc(m)}</option>`).join('');
     }
 
     afficherStocksGestion();
@@ -5833,7 +5866,7 @@ function afficherStocksGestion() {
       <td>${esc((r[0]||'').trim())}</td>
       <td style="font-size:.75rem;color:var(--muted)">${esc((r[1]||'').trim())}</td>
       <td style="font-size:.75rem;color:var(--muted)">${esc((r[2]||'').trim())}</td>
-      <td style="text-align:center;font-weight:600">${r[6]||'0'}</td>
+      <td style="text-align:center;font-weight:600">${esc(r[6]||'0')}</td>
       <td style="text-align:center;color:${couleur};font-size:.8rem">${esc(sansEmoji(statut))||'—'}</td>
     </tr>`;
   }).join('');

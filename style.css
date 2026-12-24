@@ -999,3 +999,7 @@ td.mono,.stat-card .value{white-space:nowrap}
 .notes-actuelle{font-size:.65rem;font-weight:600;color:var(--success);border:1px solid currentColor;border-radius:999px;padding:1px 7px}
 .notes-version ul{margin:0;padding-left:18px}
 .notes-version li{margin:3px 0;overflow-wrap:anywhere}
+
+/* ── Fond sur toute la hauteur, même quand l'écran est court ── */
+body{min-height:100vh;min-height:100dvh}
+html:has(body.light-mode){background:#f4f5f7} /* --bg clair n'est défini que sur body */
