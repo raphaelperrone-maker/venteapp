@@ -142,6 +142,34 @@ const stock = (b, p, m) => num(b.sheets[S].find(r => r[0] === p && r[1] === m)[6
     check('Prix 0 accepté (offert)', num(ligne(b, 'T-3')[12]) === 0, ligne(b, 'T-3'));
   });
 
+  scenario('Modale ouverte pendant une suppression', { role: 'admin' }, async b => {
+    await ouvrirVentes(b);
+    await b.page.evaluate(() => chargerCatalogue());
+    await b.page.evaluate(() => { const lire = sheetsGet; sheetsGet = async (...a) => { await new Promise(r => setTimeout(r, 300)); return lire(...a); }; });
+    const i2 = await idx(b, 'T-2'), avant = copie(['T-2', 'T-3', 'T-4'].map(t => ligne(b, t)));
+    await b.page.evaluate(n => { supprimerVente(n); }, await idx(b, 'T-1'));
+    await b.page.click('.confirm-boite [data-r="1"]');
+    await b.page.evaluate(n => { ouvrirModalVente(n); }, i2);            // avant le rechargement de la liste
+    await b.page.waitForTimeout(1800);
+    await champ(b, 'mv-qte', '5'); await enregistrer(b); await b.page.waitForTimeout(900);
+    check('Liste rechargée sous la modale : aucune autre vente n\'est écrasée', JSON.stringify(['T-2', 'T-3', 'T-4'].map(t => complet(ligne(b, t), 17))) === JSON.stringify(avant.map(l => complet(l, 17))) && /liste a changé/.test(await texte(b, 'toast')), [b.sheets[V].slice(4), await texte(b, 'toast')]);
+  });
+
+  scenario('Ligne vide et stock absent', { role: 'admin' }, async b => {
+    poser(b);
+    b.sheets[V].splice(6, 0, Array(17).fill(''));                        // trou au milieu des ventes
+    b.sheets[S] = b.sheets[S].filter(r => !(r[0] === 'Bougie ambre' && r[1] === MAGASINS[0]));
+    await b.ecran('histo'); await b.page.evaluate(() => switchHistoTab('ventes')); await b.page.waitForTimeout(500);
+    await modifier(b, 'T-2'); await champ(b, 'mv-qte', '2'); await enregistrer(b);
+    check('Modifier sans ligne de stock : signalé', num(ligne(b, 'T-2')[12]) === 24.9 && /aucune ligne de stock/.test(await texte(b, 'toast')), await texte(b, 'toast'));
+    await supprimer(b, await idx(b, 'T-2'));
+    check('Supprimer sans ligne de stock : signalé', /aucune ligne de stock/.test(await texte(b, 'toast')), await texte(b, 'toast'));
+    check('Suppression : les ventes restantes se suivent, sans trou', b.sheets[V].slice(4, 7).map(r => r[4]).join() === 'T-1,T-3,T-4' && plein(b.sheets[V].slice(4)).length === 3, b.sheets[V].slice(4).map(r => r[4]));
+    b.sheets[V].find(r => r[4] === 'T-3')[12] = '9,00';                   // prix corrigé entre-temps par un collègue
+    await modifier(b, 'T-3'); await enregistrer(b);
+    check('Prix changé par un collègue : pas écrasé', ligne(b, 'T-3')[12] === '9,00', ligne(b, 'T-3'));
+  });
+
   scenario('Catalogue indisponible', { role: 'admin' }, async b => {
     await ouvrirVentes(b);
     b.etat.panne = c => /Produit \(/.test(c.range || '') ? 'catalogue illisible' : null;
@@ -219,7 +247,9 @@ const stock = (b, p, m) => num(b.sheets[S].find(r => r[0] === p && r[1] === m)[6
     // Sauvegarde des coûts fixes
     await b.page.evaluate(() => switchRentabTab('couts')); await b.page.waitForTimeout(700);
     await champ(b, 'cout-1-loyer', '1234.5');
+    b.sheets[COUTS][1][5] = '777';                                       // un collègue modifie un autre magasin
     await b.page.evaluate(() => { sauvegarderCoutsFixes(); }); await confirmerOui(b);
+    check('Coûts fixes : les magasins non modifiés ne sont pas réécrits', b.sheets[COUTS][1][5] === '777', b.sheets[COUTS][1]);
     const c = b.sheets[COUTS][2];
     check('Coûts fixes : la sauvegarde écrit les colonnes C à J dans l\'ordre', num(c[5]) === 1234.5 && num(c[2]) === 70 && num(c[8]) === 30 && num(c[9]) === 20, c);
   });
@@ -240,6 +270,17 @@ const stock = (b, p, m) => num(b.sheets[S].find(r => r[0] === p && r[1] === m)[6
     await b.page.evaluate(() => { periodeRapide('semaine', 'tdb'); switchTdbTab('global'); }); await b.page.waitForTimeout(900);
     const [n, attendu] = await b.page.evaluate(() => { const l = window._tdbLignes; return [l.length, l.filter(x => x.date >= new Date(2026, 11, 7)).length]; });
     check('Retour sur Global : les filtres changés ailleurs sont appliqués', n > 0 && n === attendu, [n, attendu]);
+  });
+
+  scenario('TdB : panne et filtre', { role: 'admin' }, async b => {
+    b.etat.panne = c => (c.range || '').startsWith(SUIVI) ? 'coupure' : null;
+    await b.ecran('tdb');
+    await b.page.evaluate(() => { const J = window.jspdf.jsPDF; window._pdfs = 0; window.jspdf = { jsPDF: function (o) { const d = new J(o); d.save = () => { window._pdfs++; }; return d; } }; return exporterTdb(); });
+    check('PDF TdB : pas de PDF vide si les données ne se chargent pas', await b.page.evaluate(() => window._pdfs) === 0 && /non chargées/.test(await texte(b, 'toast')), await texte(b, 'toast'));
+    b.etat.panne = null;
+    await b.page.evaluate(m => { const lire = sheetsGet; sheetsGet = async (...a) => { await new Promise(r => setTimeout(r, 300)); return lire(...a); }; switchTdbTab('collabs'); setTimeout(() => { document.getElementById('tdb-filtre-magasin').value = m; }, 100); }, MAGASINS[1]);
+    await b.page.waitForTimeout(1800);
+    check('Magasin choisi pendant le chargement d\'un onglet : conservé', await val(b, 'tdb-filtre-magasin') === MAGASINS[1], await val(b, 'tdb-filtre-magasin'));
   });
 
   // ══ Logs ══

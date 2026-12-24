@@ -792,6 +792,7 @@ async function demanderDeconnexion() {
       clearTimeout(window._tokenRefreshTimer);
       utilisateurConnecte = null;
       _perimetreCharge = false;
+      _coutsRawData = []; window._rentabData = window._tdbLignes = undefined;   // tablette partagée : rien du compte précédent dans les exports
       document.getElementById('main-header').style.display = 'none';
       document.getElementById('bottom-nav').style.display = 'none';
       document.getElementById('login-matricule').value = '';
@@ -2384,29 +2385,21 @@ async function sauvegarderCoutsFixes() {
   const CHAMPS = ['internet','eau','elec','loyer','salaire','autres','pctDed','tvaMoy']; // colonnes C à J, dans l'ordre
 
   try {
-    // Écrire chaque ligne modifiée
-    const promises = _coutsRawData.map((r, i) => {
-      const vals = CHAMPS.map(k => {
-        const el = document.getElementById(`cout-${i}-${k}`);
-        const v = parseFloat(el?.value?.replace(',','.')) || 0;
-        return v > 0 ? v : '';
-      });
-      return sheetsPut(dbId,
-        `${_nomOngletCouts}!C${r.sheetRow}:J${r.sheetRow}`,
-        [vals]
-      );
-    });
-    await Promise.all(promises);
+    // N'écrire que les lignes modifiées : les autres gardent leur contenu (formules, saisie d'un collègue)
+    const lire = (r, i, k) => { const el = document.getElementById(`cout-${i}-${k}`); return el ? parseFloat(el.value.replace(',','.')) || 0 : r[k]; };
+    const modifiees = _coutsRawData
+      .map((r, i) => ({ r, vals: CHAMPS.map(k => lire(r, i, k)) }))
+      .filter(({ r, vals }) => CHAMPS.some((k, n) => vals[n] !== r[k]));
+    if (!modifiees.length) { showToast('Aucune modification à sauvegarder', 'info'); return; }
+    await Promise.all(modifiees.map(({ r, vals }) => sheetsPut(dbId,
+      `${_nomOngletCouts}!C${r.sheetRow}:J${r.sheetRow}`,
+      [vals.map(v => v > 0 ? v : '')]
+    )));
 
     // Mettre à jour _coutsRawData avec les nouvelles valeurs
-    _coutsRawData.forEach((r, i) => {
-      CHAMPS.forEach(k => {
-        const el = document.getElementById(`cout-${i}-${k}`);
-        r[k] = parseFloat(el?.value?.replace(',','.')) || 0;
-      });
-    });
+    modifiees.forEach(({ r, vals }) => CHAMPS.forEach((k, n) => { r[k] = vals[n]; }));
 
-    logAction('edit', 'Coûts magasin mis à jour', `${_coutsRawData.length} magasins modifiés`);
+    logAction('edit', 'Coûts magasin mis à jour', `${modifiees.length} magasin(s) modifié(s)`);
     showToast('✅ Coûts sauvegardés dans le sheet', 'success');
   } catch(e) {
     showToast('❌ Erreur : ' + e.message, 'error');
@@ -6814,11 +6807,11 @@ function renderVentesHisto() {
 function memeLigneVente(ligne, r) {
   const t = v => String(v ?? '').trim();
   return !!ligne && t(ligne[4]) === t(r.ticket) && t(ligne[5]) === t(r.produit) && t(ligne[2]) === t(r.collab)
-    && Math.abs(parseFR(ligne[8]) - (parseFR(r.qte) || 0)) < 0.0005;
+    && Math.abs(parseFR(ligne[8]) - (parseFR(r.qte) || 0)) < 0.0005 && Math.abs(parseFR(ligne[12]) - r.ttc) < 0.006;
 }
 
 // ── Modal modification vente ──
-let _venteEditIdx = null;
+let _venteEditR = null, _venteEditRow = null;   // vente ouverte et sa ligne dans le Sheet (pas sa position : la liste peut être rechargée entre-temps)
 let _mvPrixInitial = '';       // prix affiché à l'ouverture (arrondi) : inchangé = on garde les montants exacts
 let _venteOpEnCours = false;   // une seule écriture à la fois : deux réécritures croisées se perdraient
 
@@ -6829,7 +6822,7 @@ async function ouvrirModalVente(idx) {
     await chargerCatalogue();
     if (_ventesHistoData[idx] !== r) return;   // liste rechargée entre-temps
   }
-  _venteEditIdx = idx;
+  _venteEditR = r; _venteEditRow = _ventesHistoSheetRows[idx];
 
   const prodOpts = catalogue.map(p =>
     `<option value="${esc(p.nom)}" ${p.nom===r.produit?'selected':''}>${esc(p.nom)}</option>`
@@ -6872,7 +6865,7 @@ function prixCatalogueMV(nom) {
 
 // Autre produit → son prix catalogue ; retour au produit d'origine → le prix réellement vendu
 function changerProduitMV() {
-  const r = _ventesHistoData[_venteEditIdx], nom = document.getElementById('mv-produit').value;
+  const r = _venteEditR, nom = document.getElementById('mv-produit').value;
   document.getElementById('mv-pttc').value = r && normNom(nom) === normNom(r.produit) ? _mvPrixInitial : prixCatalogueMV(nom);
   recalcMV();
 }
@@ -6895,7 +6888,7 @@ function calculerMV(r) {
 }
 
 function recalcMV() {
-  const r = _ventesHistoData[_venteEditIdx];
+  const r = _venteEditR;
   if (!r) return;
   const { ht, ttc } = calculerMV(r);
   document.getElementById('mv-ht-preview').textContent  = (ht||0).toLocaleString('fr-FR',FR2)  + ' €';
@@ -6904,15 +6897,14 @@ function recalcMV() {
 
 function fermerModalVente() {
   document.getElementById('modal-modif-vente').style.display = 'none';
-  _venteEditIdx = null;
+  _venteEditR = _venteEditRow = null;
 }
 
 async function sauvegarderModifVente() {
-  if (_venteEditIdx === null) return;
   const tdbId = getConfig('cfg-tdb-id');
-  const sheetRow = _ventesHistoSheetRows[_venteEditIdx];
-  const r = _ventesHistoData[_venteEditIdx]; // données AVANT modification
-  if (!tdbId || !sheetRow) return;
+  const sheetRow = _venteEditRow;
+  const r = _venteEditR; // données AVANT modification
+  if (!tdbId || !r || !sheetRow) return;
 
   const { prodNom, prod, memeProduit, qte, pttc, tvaRate, ttc, ht } = calculerMV(r);
   if (!(pttc >= 0)) { showToast('⚠️ Prix TTC unitaire manquant ou invalide','error'); return; }
@@ -6958,7 +6950,7 @@ async function sauvegarderModifVente() {
   ];
   if (!memeProduit) newRow.push(''); // Q — l'ancien taux de promo ne s'applique plus
 
-  let erreurStock = null;
+  let erreurStock = null, sansStock = [];
   try {
     showToast('⏳ Modification en cours…', 'info');
 
@@ -6985,7 +6977,7 @@ async function sauvegarderModifVente() {
 
     // 3. Ajuster le stock, après la vente : un nouvel essai ne peut pas l'ajuster deux fois
     if (ajustements.length) {
-      try { await ajusterStockVente(tdbId, r.magasin, ajustements); }
+      try { sansStock = await ajusterStockVente(tdbId, r.magasin, ajustements); }
       catch(e) { erreurStock = e; console.error('sauvegarderModifVente (stock):', e); }
     }
 
@@ -6994,11 +6986,12 @@ async function sauvegarderModifVente() {
       : 'stock inchangé';
 
     logAction('edit', erreurStock ? 'Vente modifiée, stock NON ajusté' : 'Vente modifiée + stock ajusté',
-      `Ticket ${r.ticket} · ${prodNom} · ${ttc.toFixed(2)} € · ${detailStock}`);
+      `Ticket ${r.ticket} · ${prodNom} · ${ttc.toFixed(2)} € · ${detailStock}${sansStock.length ? ' · sans ligne de stock : ' + sansStock.join(', ') : ''}`);
     if (erreurStock) showToast(`⚠️ Vente modifiée, mais stock non ajusté (${detailStock}) : corrigez-le dans Stocks. ${erreurStock.message}`, 'error');
+    else if (sansStock.length) showToast(`⚠️ Vente modifiée, mais aucune ligne de stock pour "${sansStock.join('", "')}" dans ce magasin`, 'error');
     else showToast('✅ Vente modifiée — stock mis à jour', 'success');
-    fermerModalVente();
-    renderVentesHisto();
+    if (_venteEditR === r) fermerModalVente();   // une autre vente a pu être ouverte pendant l'enregistrement
+    if (i >= 0) renderVentesHisto(); else chargerVentesHisto();
   } catch(e) {
     showToast('❌ ' + e.message, 'error');
     console.error('sauvegarderModifVente:', e);
@@ -7014,11 +7007,13 @@ async function sauvegarderModifVente() {
 // ══════════════════════════════════════════════════════════════
 async function ajusterStockVente(tdbId, magasin, ajustements) {
   // ajustements = [{produit, delta}]  delta > 0 = retour en stock, < 0 = débit
-  if (!tdbId || !magasin || !ajustements.length) return;
+  // Renvoie les produits sans ligne de stock dans ce magasin (rien n'a pu être ajusté pour eux)
+  if (!tdbId || !magasin || !ajustements.length) return [];
   // Filtrer les delta nuls
   const aFaire = ajustements.filter(a => a.delta !== 0 && a.produit);
-  if (!aFaire.length) return;
+  if (!aFaire.length) return [];
 
+  const introuvables = [];
   const lignesStock = await sheetsGet(tdbId, '📦 Stock Global!A3:L');
 
   let modifié = false;
@@ -7028,7 +7023,7 @@ async function ajusterStockVente(tdbId, magasin, ajustements) {
       normNom(r[1]||'') === normNom(magasin)
     );
     if (idx < 0) {
-      console.warn(`ajusterStock: ligne introuvable pour "${esc(produit)}" / "${esc(magasin)}"`);
+      introuvables.push(produit);
       return;
     }
     const stockActuel  = parseFR(lignesStock[idx][6]);
@@ -7053,6 +7048,7 @@ async function ajusterStockVente(tdbId, magasin, ajustements) {
     // Même nombre de lignes : l'écriture suffit, sans effacer avant (une coupure viderait l'onglet)
     await sheetsPut(tdbId, '📦 Stock Global!A3', lignesStock);
   }
+  return introuvables;
 }
 
 async function supprimerVente(idx) {
@@ -7088,22 +7084,24 @@ async function supprimerVente(idx) {
 
     // 2. Réécrire sans la ligne supprimée, en une seule écriture : effacer avant ferait tout perdre
     // en cas de coupure. Lignes complétées à 17 colonnes (A→Q) pour recouvrir les anciennes valeurs,
-    // et ligne vide à la fin pour effacer la dernière, devenue un doublon.
-    allRaw.splice(rowIdxInArray, 1);
+    // et lignes vides à la fin pour effacer les dernières, devenues des doublons. Les lignes vides au milieu
+    // sont retirées : l'enregistrement d'une vente compte les lignes remplies pour savoir où écrire le paiement.
+    const gardees = allRaw.filter((l, i) => i !== rowIdxInArray && l.some(v => v !== '' && v != null));
     await sheetsPut(tdbId, `${TAB}!A${START_ROW}`,
-      [...allRaw, []].map(l => Array.from({ length: 17 }, (_, k) => l[k] ?? '')));
+      allRaw.map((_, i) => Array.from({ length: 17 }, (_, k) => gardees[i]?.[k] ?? '')));
 
     // 3. Remettre la quantité en stock, après la vente : un nouvel essai ne peut pas recréditer deux fois
-    let erreurStock = null;
-    try { await ajusterStockVente(tdbId, r.magasin, [{ produit: r.produit, delta: +qteNum }]); }
+    let erreurStock = null, sansStock = [];
+    try { sansStock = await ajusterStockVente(tdbId, r.magasin, [{ produit: r.produit, delta: +qteNum }]); }
     catch(e) { erreurStock = e; console.error('supprimerVente (stock):', e); }
 
-    logAction('delete', erreurStock ? 'Vente annulée, stock NON ajusté' : 'Vente annulée + stock ajusté',
-      `Ticket ${r.ticket} · ${r.produit} · +${qteNum} ${erreurStock ? 'à remettre' : 'remis'} en stock`);
+    logAction('delete', erreurStock || sansStock.length ? 'Vente annulée, stock NON ajusté' : 'Vente annulée + stock ajusté',
+      `Ticket ${r.ticket} · ${r.produit} · +${qteNum} ${erreurStock ? 'à remettre en stock' : sansStock.length ? ': aucune ligne de stock' : 'remis en stock'}`);
 
     // 4. Recharger la liste affichée : les numéros de ligne ont changé
     await chargerVentesHisto();
     if (erreurStock) showToast(`⚠️ Vente supprimée, mais stock de "${r.produit}" non recrédité (+${qteNum}) : corrigez-le dans Stocks. ${erreurStock.message}`, 'error');
+    else if (sansStock.length) showToast(`⚠️ Vente supprimée, mais aucune ligne de stock pour "${r.produit}" dans ce magasin`, 'error');
     else showToast(`🗑️ Vente supprimée — stock "${r.produit}" restauré`, 'success');
   } catch(e) {
     showToast('❌ ' + e.message, 'error');
@@ -7663,10 +7661,12 @@ async function chargerTdb() {
     }
 
     // Remplir selects — magasins depuis le PÉRIMÈTRE (pas depuis les données)
-    await remplirSelectMagasinsPerimetre('tdb-filtre-magasin', filtMagVal);
+    // Valeur lue maintenant : un choix fait pendant le chargement ne doit pas être annulé
+    const choisi = id => document.getElementById(id)?.value || '';
+    await remplirSelectMagasinsPerimetre('tdb-filtre-magasin', choisi('tdb-filtre-magasin'));
     const allEmp = [...new Set(lignes.map(l=>l.employe))].sort();
-    const selEmp = document.getElementById('tdb-filtre-employe');
-    if (selEmp) selEmp.innerHTML = '<option value="">Tous les employés</option>' + allEmp.map(e=>`<option value="${esc(e)}"${e===filtEmpVal?' selected':''}>${esc(e)}</option>`).join('');
+    const selEmp = document.getElementById('tdb-filtre-employe'), empChoisi = choisi('tdb-filtre-employe');
+    if (selEmp) selEmp.innerHTML = '<option value="">Tous les employés</option>' + allEmp.map(e=>`<option value="${esc(e)}"${e===empChoisi?' selected':''}>${esc(e)}</option>`).join('');
 
     // Filtres
     let f = [...lignes];
@@ -7814,6 +7814,7 @@ async function exporterTdb() {
     const now = new Date();
     const dateStr = now.toLocaleDateString('fr-FR');
     if (!window._tdbLignes) await chargerTdb();
+    if (!window._tdbLignes) throw new Error('données non chargées, réessayez');
     // Période des données affichées (et non des champs, qui ont pu changer sans « Appliquer »)
     const jourFR = (d, vide) => d ? d.toLocaleDateString('fr-FR') : vide;
     const periode = `${jourFR(window._tdbDMin, 'début')} au ${jourFR(window._tdbDMax, 'fin')}`;
