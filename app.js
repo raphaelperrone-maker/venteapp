@@ -2159,6 +2159,7 @@ function switchRentabTab(tab) {
       btn.classList.toggle('active', t === tab);
     }
   });
+  if (tab === 'analyse') chargerRentabilite();   // les coûts ont pu changer dans les autres sous-onglets
   if (tab === 'couts') chargerCoutsFixes();
   if (tab === 'ponctuels') chargerCoutsPonctuels();
 }
@@ -2294,7 +2295,7 @@ async function chargerCoutsFixes() {
         pctDed:   parseFR(r[8]) || 0,  // col I : « Pourcentage de produit » (coût des marchandises, % du CA HT)
         tvaMoy:   parseFR(r[9]) || 0,  // col J : TVA moy % → TTC→HT
       }))
-      .filter(r => r.mag);
+      .filter(r => r.mag && (aAccesTousMagasins() || peutVoirMagasin(r.mag))); // périmètre
 
     renderTableCoutsFixes();
     document.getElementById('btn-save-couts').style.display = 'flex';
@@ -2380,7 +2381,7 @@ async function sauvegarderCoutsFixes() {
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Sauvegarde…';
 
-  const CHAMPS_EUR = ['internet','eau','elec','loyer','salaire','autres'];
+  const CHAMPS = ['internet','eau','elec','loyer','salaire','autres','pctDed','tvaMoy']; // colonnes C à J, dans l'ordre
 
   try {
     // Écrire chaque ligne modifiée
@@ -2488,8 +2489,10 @@ async function chargerGestion() {
     showToast('✅ Données chargées','success');
     renderGestion(du, au, mag, emp);
     await logAction('system', 'Export comptable consulté', `Période: ${du}→${au} | Magasin: ${mag||'Tous'}`);
+    return true;
   } catch(e) {
     showToast('❌ '+e.message,'error');
+    return false;
   }
 }
 
@@ -2544,14 +2547,14 @@ function renderGestion(du, au, mag, emp) {
       tbodyV.innerHTML = ventes.map(r => `
         <tr>
           <td class="mono" style="font-size:.65rem;color:var(--muted)">${esc(r.ticket)}</td>
-          <td>${r.date}</td>
+          <td>${esc(r.date)}</td>
           <td>${esc(r.collab)}</td>
           <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis">${esc(r.magasin)}</td>
           <td style="font-weight:600">${esc(r.produit)}</td>
           <td style="color:var(--muted)">${esc(r.type)}</td>
-          <td class="mono text-right">${r.qte}</td>
+          <td class="mono text-right">${esc(r.qte)}</td>
           <td class="mono text-right">${r.ht.toLocaleString('fr-FR',FR2)} €</td>
-          <td class="mono text-right" style="color:var(--muted)">${r.tva}</td>
+          <td class="mono text-right" style="color:var(--muted)">${esc(r.tva)}</td>
           <td class="mono text-right green" style="font-weight:700">${r.ttc.toLocaleString('fr-FR',FR2)} €</td>
         </tr>`).join('');
     }
@@ -2565,11 +2568,11 @@ function renderGestion(du, au, mag, emp) {
     } else {
       tbodyH.innerHTML = heures.map(r => `
         <tr>
-          <td style="font-weight:600">${r.prenom} ${esc(r.nom)}</td>
-          <td class="mono" style="color:var(--muted)">${r.matricule}</td>
-          <td>${r.date}</td>
+          <td style="font-weight:600">${esc(r.prenom)} ${esc(r.nom)}</td>
+          <td class="mono" style="color:var(--muted)">${esc(r.matricule)}</td>
+          <td>${esc(r.date)}</td>
           <td style="max-width:110px;overflow:hidden;text-overflow:ellipsis">${esc(r.magasin)}</td>
-          <td style="color:var(--muted)">${r.horaires}</td>
+          <td style="color:var(--muted)">${esc(r.horaires)}</td>
           <td class="mono text-right amber" style="font-weight:700">${r.heures>0?minutesEnHeures(r.heures*60):''}</td>
           <td class="mono text-right green">${r.ca>0?r.ca.toLocaleString('fr-FR',FR2)+' €':''}</td>
           <td class="mono text-right">${r.cb>0?r.cb.toLocaleString('fr-FR',FR2)+' €':''}</td>
@@ -2621,9 +2624,9 @@ function tauxTVA(v) { let n = parseFR(String(v).replace('%','')) || 0; if (n > 1
 const isoLocal = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 function dateTri(s) { const d = parseDateFR(s); return d && !isNaN(d) ? d : null; }
 
-// Recharge si besoin et applique les filtres du tableau de bord (période, magasin, employé)
+// Relit toujours le Sheet (jamais d'export sur des données périmées) et applique les filtres du tableau de bord
 async function preparerCompta() {
-  if (!gestionVentesData.length && !gestionHeuresData.length) await chargerGestion();
+  if (!await chargerGestion()) throw new Error('données non relues, réessayez');
   const v = id => document.getElementById(id)?.value || '';
   renderGestion(v('tdb-filtre-du'), v('tdb-filtre-au'), v('tdb-filtre-magasin'), v('tdb-filtre-employe'));
   return { ventes: window._gestionVentesFiltrees || [], heures: window._gestionHeuresFiltrees || [],
@@ -2890,7 +2893,8 @@ async function exporterRentabiliteExcel() {
     }
 
     // ── Feuille 2 : Coûts fixes ──
-    if (typeof _coutsRawData !== 'undefined' && _coutsRawData.length) {
+    if (!_coutsRawData.length) await chargerCoutsFixes();
+    if (_coutsRawData.length) {
       const wsC = XLSX.utils.aoa_to_sheet([
         ['Magasin','Internet (€)','Eau (€)','Électricité (€)','Loyer (€)','Salaire fixe (€)','Autres (€)','Total mensuel (€)','% déduit CA','TVA moy (%)'],
         ..._coutsRawData.map(r => [
@@ -2904,40 +2908,11 @@ async function exporterRentabiliteExcel() {
       XLSX.utils.book_append_sheet(wb, wsC, 'Coûts fixes');
     }
 
-    // ── Feuille 3 : Graphique (capture PNG du canvas Chart.js) ──
-    const canvas = document.getElementById('chart-rentabilite');
-    if (canvas && canvas.width > 0) {
-      try {
-        // Créer un canvas temporaire sur fond blanc (pour Excel)
-        const tmpCanvas = document.createElement('canvas');
-        tmpCanvas.width  = canvas.width;
-        tmpCanvas.height = canvas.height;
-        const ctx2 = tmpCanvas.getContext('2d');
-        ctx2.fillStyle = '#ffffff';
-        ctx2.fillRect(0, 0, tmpCanvas.width, tmpCanvas.height);
-        ctx2.drawImage(canvas, 0, 0);
-        const imgBase64 = tmpCanvas.toDataURL('image/png').split(',')[1];
-
-        const ws3 = XLSX.utils.aoa_to_sheet([['Graphique — CA vs Coûts par magasin'], ['']]);
-        ws3['!cols'] = [{wch:80}];
-        // Ajouter l'image via sheet_add_image (SheetJS community)
-        if (wb.SheetNames && XLSX.utils.sheet_add_image) {
-          XLSX.utils.sheet_add_image(wb, 'Graphique', { type:'base64', data: imgBase64 }, {
-            tl: { col:0, row:2 }, br: { col:10, row:25 }
-          });
-        }
-        XLSX.utils.book_append_sheet(wb, ws3, 'Graphique');
-      } catch(imgErr) {
-        const ws3 = XLSX.utils.aoa_to_sheet([['Graphique non disponible (' + imgErr.message + ')']]);
-        XLSX.utils.book_append_sheet(wb, ws3, 'Graphique');
-        console.warn('exportRentab image:', imgErr);
-      }
-    }
-
     // ── Téléchargement ──
     const nomMag = mag !== 'tous' ? '_' + mag.replace(/[^a-z0-9]/gi,'').slice(0,12) : '';
     XLSX.writeFile(wb, 'Rentabilite_' + (du||'tout') + '_' + (au||'tout') + nomMag + '_' + dateExport + '.xlsx');
-    showToast('✅ Export Excel généré (3 feuilles)', 'success');
+    if (_coutsRawData.length) showToast(`✅ Export Excel généré (${wb.SheetNames.length} feuilles)`, 'success');
+    else showToast(`⚠️ Export Excel généré (${wb.SheetNames.length} feuilles), sans les coûts fixes : onglet vide ou illisible`, 'error');
     logAction('system', 'Export Rentabilité Excel', data.length + ' magasins · période : ' + periode);
   } catch(e) {
     showToast('❌ Erreur export : ' + e.message, 'error');
@@ -2983,7 +2958,7 @@ async function chargerLogs() {
   const container = document.getElementById('logs-container');
   if (container) container.innerHTML = '<div style="text-align:center;padding:20px"><span class="spinner"></span></div>';
   try {
-    const rows = await sheetsGet(tdbId, '📋 Logs!A2:F2000');
+    const rows = await sheetsGet(tdbId, '📋 Logs!A2:F');
     // Inverser pour avoir les plus récents en premier
     logsCache = rows.filter(r => r[0]).reverse();
     renderLogs();
@@ -3000,7 +2975,7 @@ function filtrerLogs() {
   const mag = document.getElementById('tdb-filtre-magasin')?.value || '';
   const emp = document.getElementById('tdb-filtre-employe')?.value || '';
 
-  const dateDu = du ? new Date(du) : null;
+  const dateDu = du ? new Date(du + 'T00:00:00') : null;   // heure locale, sinon le premier jour est exclu
   const dateAu = au ? new Date(au + 'T23:59:59') : null;
 
   const ICONS = { vente:'vente', auth:'cadenas', edit:'modifier', delete:'supprimer', system:'reglages' };
@@ -3042,10 +3017,10 @@ function filtrerLogs() {
     const detail = r[5] || '';
     const who    = r[2] ? `${r[2]} (${r[1]})` : r[1] || '—';
     return `<div class="log-row">
-      <div class="log-ico ${type}">${ico}</div>
+      <div class="log-ico ${esc(type)}">${ico}</div>
       <div class="log-meta">
-        <div class="log-action">${action}</div>
-        <div class="log-detail">${who}${detail ? ' · ' + detail : ''}</div>
+        <div class="log-action">${esc(action)}</div>
+        <div class="log-detail">${esc(who)}${detail ? ' · ' + esc(detail) : ''}</div>
       </div>
       <div class="log-ts">${esc(r[0]||'')}</div>
     </div>`;
@@ -3057,6 +3032,7 @@ function renderLogs() {
 }
 
 async function purgerLogsAnciens() {
+  const tdbId = getConfig('cfg-tdb-id');
   if (!tdbId) { showToast('⚠️ ID TdB non configuré','error'); return; }
 
   const limiteMs = 7 * 24 * 60 * 60 * 1000; // 7 jours en ms
@@ -3086,11 +3062,9 @@ async function purgerLogsAnciens() {
       return;
     }
 
-    // Réécrire le sheet : effacer puis remettre les lignes récentes
-    await sheetsClear(tdbId, '📋 Logs!A2:F500000');
-    if (aGarder.length > 0) {
-      await sheetsPut(tdbId, '📋 Logs!A2', aGarder);
-    }
+    // Une seule écriture, sans effacer avant : une coupure réseau ne peut pas vider l'onglet.
+    // Les lignes vides ajoutées à la fin recouvrent les anciennes lignes en trop.
+    await sheetsPut(tdbId, '📋 Logs!A2', rows.map((_, i) => Array.from({ length: 6 }, (_, k) => aGarder[i]?.[k] ?? '')));
 
     logsCache = aGarder.reverse(); // mettre à jour le cache local (les plus récents d'abord)
     renderLogs();
@@ -6700,7 +6674,7 @@ async function chargerVentesHisto() {
 
   try {
     // Lire toutes les lignes (y compris lignes 1-4 = en-têtes) depuis la ligne 5
-    const allRaw = await sheetsGet(tdbId, '📥 Données brutes vente produit!A5:P');
+    const allRaw = await sheetsGet(tdbId, '📥 Données brutes vente produit!A5:Q');
     _ventesHistoData = [];
     _ventesHistoSheetRows = [];
     _ventesHistoLimite = VENTES_HISTO_TRANCHE;   // nouveau chargement : on repart de la première tranche
@@ -6746,6 +6720,7 @@ async function chargerVentesHisto() {
         esp:       parseFR(r[14])||0,  // col O : Espèces
         autre:     parseFR(r[15])||0,  // col P : Autre
         promoRate: parseFR(r[16])||0,  // col Q : Taux promo
+        num: r[0], quotite: r[7], puHT: r[9], tvaBrut: r[10],  // valeurs brutes, réécrites telles quelles à la modification
       });
       _ventesHistoSheetRows.push(i + 5);
     });
@@ -6835,30 +6810,43 @@ function renderVentesHisto() {
     : '');
 }
 
+// La ligne lue dans le Sheet est-elle toujours la vente affichée ? (un collègue a pu en supprimer une au-dessus)
+function memeLigneVente(ligne, r) {
+  const t = v => String(v ?? '').trim();
+  return !!ligne && t(ligne[4]) === t(r.ticket) && t(ligne[5]) === t(r.produit) && t(ligne[2]) === t(r.collab)
+    && Math.abs(parseFR(ligne[8]) - (parseFR(r.qte) || 0)) < 0.0005;
+}
+
 // ── Modal modification vente ──
 let _venteEditIdx = null;
+let _mvPrixInitial = '';       // prix affiché à l'ouverture (arrondi) : inchangé = on garde les montants exacts
+let _venteOpEnCours = false;   // une seule écriture à la fois : deux réécritures croisées se perdraient
 
-function ouvrirModalVente(idx) {
-  _venteEditIdx = idx;
+async function ouvrirModalVente(idx) {
   const r = _ventesHistoData[idx];
   if (!r) return;
+  if (!catalogue.length) {
+    await chargerCatalogue();
+    if (_ventesHistoData[idx] !== r) return;   // liste rechargée entre-temps
+  }
+  _venteEditIdx = idx;
 
   const prodOpts = catalogue.map(p =>
     `<option value="${esc(p.nom)}" ${p.nom===r.produit?'selected':''}>${esc(p.nom)}</option>`
   ).join('');
 
   document.getElementById('modal-modif-vente-contenu').innerHTML = `
-    <div class="field"><label>Date</label><input id="mv-date" value="${r.dateStr}" style="font-family:var(--font-num);opacity:.6" readonly></div>
+    <div class="field"><label>Date</label><input id="mv-date" value="${esc(r.dateStr)}" style="font-family:var(--font-num);opacity:.6" readonly></div>
     <div class="field"><label>Ticket N°</label><input id="mv-ticket" value="${esc(r.ticket)}" style="font-family:var(--font-num);opacity:.6" readonly></div>
     <div class="field"><label>Collaborateur</label><input id="mv-collab" value="${esc(r.collab)}"></div>
     <div class="field"><label>Produit</label>
-      <select id="mv-produit" onchange="recalcMV()">
+      <select id="mv-produit" onchange="changerProduitMV()">
         <option value="${esc(r.produit)}" selected>${esc(r.produit)}</option>
         ${prodOpts}
       </select>
     </div>
     <div class="field"><label>Quantité</label><input type="number" id="mv-qte" value="${r.qte}" step="0.001" min="0" oninput="recalcMV()"></div>
-    <div class="field"><label>Prix TTC unitaire (€)</label><input type="number" id="mv-pttc" value="" step="0.01" oninput="recalcMV()" placeholder="auto depuis catalogue"></div>
+    <div class="field"><label>Prix TTC unitaire (€)</label><input type="number" id="mv-pttc" value="" step="0.01" oninput="recalcMV()" min="0" placeholder="0"></div>
     <div style="background:var(--surface);border-radius:var(--radius-sm);padding:10px;font-size:.78rem;display:flex;gap:12px;margin-bottom:4px">
       <div><span style="color:var(--muted)">HT : </span><strong class="mono" id="mv-ht-preview">${r.ht.toLocaleString('fr-FR',FR2)} €</strong></div>
       <div><span style="color:var(--muted)">TTC : </span><strong class="mono green" id="mv-ttc-preview">${r.ttc.toLocaleString('fr-FR',FR2)} €</strong></div>
@@ -6870,29 +6858,48 @@ function ouvrirModalVente(idx) {
     </div>
     <div class="field" style="margin-top:8px;margin-bottom:0"><label>Autre (€)</label><input type="number" id="mv-autre" value="${r.autre||''}" step="0.01" min="0" placeholder="0"></div>
   `;
-  // Pré-remplir pttc depuis catalogue
-  const prod = catalogue.find(p => normNom(p.nom)===normNom(r.produit));
-  if (prod?.prixTTC) document.getElementById('mv-pttc').value = prod.prixTTC.toFixed(2);
+  // Pré-remplir avec le prix réellement vendu (promo comprise), pas celui du catalogue
+  _mvPrixInitial = r.qte > 0 ? (r.ttc / r.qte).toFixed(2) : prixCatalogueMV(r.produit);
+  document.getElementById('mv-pttc').value = _mvPrixInitial;
   document.getElementById('modal-modif-vente').style.display = 'flex';
   recalcMV();
 }
 
-function recalcMV() {
-  const prodNom = document.getElementById('mv-produit')?.value || '';
-  const qte     = parseFloat(document.getElementById('mv-qte')?.value) || 0;
-  let pttcVal   = parseFloat(document.getElementById('mv-pttc')?.value);
+function prixCatalogueMV(nom) {
+  const prod = catalogue.find(p => normNom(p.nom)===normNom(nom));
+  return prod?.prixTTC ? prod.prixTTC.toFixed(2) : '';
+}
 
-  // Auto-remplir prix depuis catalogue si changement de produit
-  const prod = catalogue.find(p => normNom(p.nom)===normNom(prodNom));
-  if (!pttcVal && prod?.prixTTC) {
-    pttcVal = prod.prixTTC;
-    document.getElementById('mv-pttc').value = pttcVal.toFixed(2);
-  }
-  const tvaRate = prod?.tva || 0.2;
-  const ttc = (pttcVal||0) * qte;
-  const ht  = ttc / (1 + tvaRate);
-  document.getElementById('mv-ht-preview').textContent  = ht.toLocaleString('fr-FR',FR2)  + ' €';
-  document.getElementById('mv-ttc-preview').textContent = ttc.toLocaleString('fr-FR',FR2) + ' €';
+// Autre produit → son prix catalogue ; retour au produit d'origine → le prix réellement vendu
+function changerProduitMV() {
+  const r = _ventesHistoData[_venteEditIdx], nom = document.getElementById('mv-produit').value;
+  document.getElementById('mv-pttc').value = r && normNom(nom) === normNom(r.produit) ? _mvPrixInitial : prixCatalogueMV(nom);
+  recalcMV();
+}
+
+// Montants de la vente en cours de modification : même calcul pour l'aperçu et l'enregistrement
+function calculerMV(r) {
+  const prodNom = document.getElementById('mv-produit')?.value || r.produit;
+  const qte     = parseFloat(document.getElementById('mv-qte')?.value);
+  const saisi   = document.getElementById('mv-pttc')?.value ?? '';
+  const prod    = catalogue.find(p => normNom(p.nom)===normNom(prodNom)) || {};
+  const memeProduit = normNom(prodNom) === normNom(r.produit);
+  const memePrix    = memeProduit && saisi === _mvPrixInitial;
+  const tvaRate = memeProduit && r.tva ? tauxTVA(r.tva) : (prod.tva || 0.2);
+  // Prix inchangé : partir du montant vendu, l'arrondi du prix unitaire fausserait le total (10 € pour 3)
+  const pttc = memePrix && r.qte > 0 ? r.ttc / r.qte : parseFloat(saisi);
+  const inchange = memePrix && qte === r.qte;
+  const ttc = inchange ? r.ttc : pttc * qte;
+  const ht  = inchange ? r.ht  : ttc / (1 + tvaRate);
+  return { prodNom, prod, memeProduit, qte, pttc, tvaRate, ttc, ht };
+}
+
+function recalcMV() {
+  const r = _ventesHistoData[_venteEditIdx];
+  if (!r) return;
+  const { ht, ttc } = calculerMV(r);
+  document.getElementById('mv-ht-preview').textContent  = (ht||0).toLocaleString('fr-FR',FR2)  + ' €';
+  document.getElementById('mv-ttc-preview').textContent = (ttc||0).toLocaleString('fr-FR',FR2) + ' €';
 }
 
 function fermerModalVente() {
@@ -6907,29 +6914,29 @@ async function sauvegarderModifVente() {
   const r = _ventesHistoData[_venteEditIdx]; // données AVANT modification
   if (!tdbId || !sheetRow) return;
 
+  const { prodNom, prod, memeProduit, qte, pttc, tvaRate, ttc, ht } = calculerMV(r);
+  if (!(pttc >= 0)) { showToast('⚠️ Prix TTC unitaire manquant ou invalide','error'); return; }
+  if (!(qte > 0) && qte !== r.qte) { showToast('⚠️ Quantité manquante ou invalide','error'); return; }
+  if (_venteOpEnCours) { showToast('⏳ Une opération est déjà en cours, patientez','info'); return; }
+  _venteOpEnCours = true;
+
   const btn = document.getElementById('btn-sauver-vente');
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>'; }
 
   const prodNomAncien = r.produit;
   const qteAncienne   = parseFR(r.qte) || 0;
-  const prodNom       = document.getElementById('mv-produit')?.value || r.produit;
-  const qte           = parseFloat(document.getElementById('mv-qte')?.value) || r.qte;
   const collab        = document.getElementById('mv-collab')?.value.trim() || r.collab;
-  const pttc          = parseFloat(document.getElementById('mv-pttc')?.value) || 0;
-  const cb            = parseFloat(document.getElementById('mv-cb')?.value)    || r.cb    || 0;
-  const esp           = parseFloat(document.getElementById('mv-esp')?.value)   || r.esp   || 0;
-  const autre         = parseFloat(document.getElementById('mv-autre')?.value) || r.autre || 0;
-  const prod          = catalogue.find(p => normNom(p.nom)===normNom(prodNom)) || {};
-  const tvaRate       = prod.tva || 0.2;
-  const ttc           = pttc * qte;
-  const ht            = ttc / (1 + tvaRate);
-  const tvaStr        = (tvaRate * 100) + '%';
+  const cb            = parseFloat(document.getElementById('mv-cb')?.value)    || 0;
+  const esp           = parseFloat(document.getElementById('mv-esp')?.value)   || 0;
+  const autre         = parseFloat(document.getElementById('mv-autre')?.value) || 0;
+  // Produit inchangé : on garde la TVA, la quotité et le prix HT avant promo de la vente
+  const tvaStr        = memeProduit && r.tva ? r.tvaBrut : (tvaRate * 100) + '%';
+  const quotite       = memeProduit && r.quotite ? r.quotite : prod.quotite||'';
+  const puHT          = memeProduit && r.puHT ? r.puHT : prod.prixHT || (ht / qte) || '';
 
   // ── Calcul des ajustements stock ──
   // On restitue l'ancienne vente, puis on débite la nouvelle
   const ajustements = [];
-  const memeProduit = normNom(prodNom) === normNom(prodNomAncien);
-
   if (memeProduit) {
     // Même produit : ajuster de la différence
     const delta = qteAncienne - qte; // positif = on remet du stock, négatif = on en retire plus
@@ -6942,47 +6949,63 @@ async function sauvegarderModifVente() {
 
   const newRow = [
     r.num||'', r.dateStr, collab, r.magasin, r.ticket,
-    prodNom, prod.type||r.type, prod.quotite||'',
-    qte, prod.prixHT || (ht / qte) || '', tvaStr,
+    prodNom, prod.type||r.type, quotite,
+    qte, puHT, tvaStr,
     ht.toFixed(2), ttc.toFixed(2),
     cb > 0 ? cb : '',     // N — CB
     esp > 0 ? esp : '',   // O — Espèces
     autre > 0 ? autre : '' // P — Autre
   ];
+  if (!memeProduit) newRow.push(''); // Q — l'ancien taux de promo ne s'applique plus
 
+  let erreurStock = null;
   try {
     showToast('⏳ Modification en cours…', 'info');
 
-    // 1. Ajuster le stock
-    if (ajustements.length) {
-      await ajusterStockVente(tdbId, r.magasin, ajustements);
+    // 1. Vérifier que la ligne n'a pas bougé depuis l'affichage
+    const [ligne] = await sheetsGet(tdbId, `📥 Données brutes vente produit!A${sheetRow}:Q${sheetRow}`);
+    if (!memeLigneVente(ligne, r)) {
+      fermerModalVente();
+      await chargerVentesHisto();
+      showToast('⚠️ La liste a changé entre-temps : elle a été actualisée, recommencez','error');
+      return;
     }
 
-    // 2. Mettre à jour la ligne vente (colonnes A→P)
+    // 2. Mettre à jour la ligne vente (colonnes A→P, ou A→Q si le produit change)
     await sheetsPut(tdbId,
-      `📥 Données brutes vente produit!A${sheetRow}:P${sheetRow}`,
+      `📥 Données brutes vente produit!A${sheetRow}:${memeProduit ? 'P' : 'Q'}${sheetRow}`,
       [newRow]
     );
 
-    _ventesHistoData[_venteEditIdx] = {
-      ..._ventesHistoData[_venteEditIdx],
-      collab, produit: prodNom, type: prod.type||r.type, qte, ht, ttc, cb, esp, autre
+    const i = _ventesHistoData.indexOf(r);   // -1 si la liste a été rechargée pendant l'enregistrement
+    if (i >= 0) _ventesHistoData[i] = {
+      ...r, collab, produit: prodNom, type: prod.type||r.type, qte, ht, ttc, cb, esp, autre,
+      tva: String(tvaStr), tvaBrut: tvaStr, quotite, puHT, promoRate: memeProduit ? r.promoRate : 0
     };
+
+    // 3. Ajuster le stock, après la vente : un nouvel essai ne peut pas l'ajuster deux fois
+    if (ajustements.length) {
+      try { await ajusterStockVente(tdbId, r.magasin, ajustements); }
+      catch(e) { erreurStock = e; console.error('sauvegarderModifVente (stock):', e); }
+    }
 
     const detailStock = ajustements.length
       ? ajustements.map(a => `${a.produit} ${a.delta > 0 ? '+' : ''}${a.delta.toFixed(2)}`).join(', ')
       : 'stock inchangé';
 
-    logAction('edit', 'Vente modifiée + stock ajusté',
-      `Ticket ${esc(r.ticket)} · ${prodNom} · ${ttc.toFixed(2)} € · ${detailStock}`);
-    showToast('✅ Vente modifiée — stock mis à jour', 'success');
+    logAction('edit', erreurStock ? 'Vente modifiée, stock NON ajusté' : 'Vente modifiée + stock ajusté',
+      `Ticket ${r.ticket} · ${prodNom} · ${ttc.toFixed(2)} € · ${detailStock}`);
+    if (erreurStock) showToast(`⚠️ Vente modifiée, mais stock non ajusté (${detailStock}) : corrigez-le dans Stocks. ${erreurStock.message}`, 'error');
+    else showToast('✅ Vente modifiée — stock mis à jour', 'success');
     fermerModalVente();
     renderVentesHisto();
   } catch(e) {
     showToast('❌ ' + e.message, 'error');
     console.error('sauvegarderModifVente:', e);
+  } finally {
+    _venteOpEnCours = false;
+    if (btn) { btn.disabled = false; btn.innerHTML = 'Enregistrer'; }
   }
-  if (btn) { btn.disabled = false; btn.innerHTML = 'Enregistrer'; }
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -7027,8 +7050,8 @@ async function ajusterStockVente(tdbId, magasin, ajustements) {
   });
 
   if (modifié) {
-    await sheetsClear(tdbId, '📦 Stock Global!A3:L500000');
-    if (lignesStock.length) await sheetsPut(tdbId, '📦 Stock Global!A3', lignesStock);
+    // Même nombre de lignes : l'écriture suffit, sans effacer avant (une coupure viderait l'onglet)
+    await sheetsPut(tdbId, '📦 Stock Global!A3', lignesStock);
   }
 }
 
@@ -7038,8 +7061,8 @@ async function supprimerVente(idx) {
 
   const qteNum = parseFR(r.qte) || 0;
   const msg = `Supprimer cette ligne ?\n` +
-    `${esc(r.produit)} × ${qteNum} — ${r.ttc.toLocaleString('fr-FR',FR2)} €\n\n` +
-    `Le stock de "${esc(r.produit)}" sera remis à jour (+${qteNum}).`;
+    `${r.produit} × ${qteNum} — ${r.ttc.toLocaleString('fr-FR',FR2)} €\n\n` +
+    `Le stock de "${r.produit}" sera remis à jour (+${qteNum}).`;
   if (!await confirmer(msg)) return;
 
   const tdbId = getConfig('cfg-tdb-id');
@@ -7049,36 +7072,44 @@ async function supprimerVente(idx) {
   const TAB = '📥 Données brutes vente produit';
   const START_ROW = 5; // données à partir de la ligne 5
 
+  if (_venteOpEnCours) { showToast('⏳ Une opération est déjà en cours, patientez','info'); return; }
+  _venteOpEnCours = true;
   try {
     showToast('⏳ Annulation en cours…', 'info');
 
-    // 1. Remettre la quantité en stock
-    await ajusterStockVente(tdbId, r.magasin, [{ produit: r.produit, delta: +qteNum }]);
-
-    // 2. Lire toutes les lignes brutes
-    const allRaw = await sheetsGet(tdbId, `${TAB}!A${START_ROW}:P`);
-
-    // 3. Supprimer physiquement la ligne ciblée du tableau (0-based dans allRaw)
+    // 1. Lire toutes les lignes brutes et vérifier que la ligne n'a pas bougé depuis l'affichage
+    const allRaw = await sheetsGet(tdbId, `${TAB}!A${START_ROW}:Q`);
     const rowIdxInArray = sheetRow - START_ROW;
-    if (rowIdxInArray >= 0 && rowIdxInArray < allRaw.length) {
-      allRaw.splice(rowIdxInArray, 1);
+    if (!memeLigneVente(allRaw[rowIdxInArray], r)) {
+      await chargerVentesHisto();
+      showToast('⚠️ La liste a changé entre-temps : elle a été actualisée, recommencez','error');
+      return;
     }
 
-    // 4. Effacer toute la plage puis réécrire sans la ligne supprimée
-    await sheetsClear(tdbId, `${TAB}!A${START_ROW}:P500000`);
-    if (allRaw.length) {
-      await sheetsPut(tdbId, `${TAB}!A${START_ROW}`, allRaw);
-    }
+    // 2. Réécrire sans la ligne supprimée, en une seule écriture : effacer avant ferait tout perdre
+    // en cas de coupure. Lignes complétées à 17 colonnes (A→Q) pour recouvrir les anciennes valeurs,
+    // et ligne vide à la fin pour effacer la dernière, devenue un doublon.
+    allRaw.splice(rowIdxInArray, 1);
+    await sheetsPut(tdbId, `${TAB}!A${START_ROW}`,
+      [...allRaw, []].map(l => Array.from({ length: 17 }, (_, k) => l[k] ?? '')));
 
-    logAction('delete', 'Vente annulée + stock ajusté',
-      `Ticket ${esc(r.ticket)} · ${esc(r.produit)} · +${qteNum} remis en stock`);
-    showToast(`🗑️ Vente supprimée — stock "${esc(r.produit)}" restauré`, 'success');
+    // 3. Remettre la quantité en stock, après la vente : un nouvel essai ne peut pas recréditer deux fois
+    let erreurStock = null;
+    try { await ajusterStockVente(tdbId, r.magasin, [{ produit: r.produit, delta: +qteNum }]); }
+    catch(e) { erreurStock = e; console.error('supprimerVente (stock):', e); }
 
-    // 5. Recharger depuis le sheet pour resynchroniser les numéros de lignes
-    await chargerHistorique();
+    logAction('delete', erreurStock ? 'Vente annulée, stock NON ajusté' : 'Vente annulée + stock ajusté',
+      `Ticket ${r.ticket} · ${r.produit} · +${qteNum} ${erreurStock ? 'à remettre' : 'remis'} en stock`);
+
+    // 4. Recharger la liste affichée : les numéros de ligne ont changé
+    await chargerVentesHisto();
+    if (erreurStock) showToast(`⚠️ Vente supprimée, mais stock de "${r.produit}" non recrédité (+${qteNum}) : corrigez-le dans Stocks. ${erreurStock.message}`, 'error');
+    else showToast(`🗑️ Vente supprimée — stock "${r.produit}" restauré`, 'success');
   } catch(e) {
     showToast('❌ ' + e.message, 'error');
     console.error('supprimerVente:', e);
+  } finally {
+    _venteOpEnCours = false;
   }
 }
 
@@ -7282,6 +7313,7 @@ function switchTdbTab(tab) {
   if (tab==='gestion')      chargerGestion();
   if (tab==='logs')         chargerLogs();
   if (tab==='rentabilite')  chargerRentabilite();
+  if (['global','collabs','produits'].includes(tab)) chargerTdb();   // les filtres ont pu changer dans un autre onglet
 }
 
 // Bouton "Appliquer" — route vers le bon handler selon l'onglet visible
@@ -7341,6 +7373,8 @@ function appliquerFiltresTdb() {
     }
   } else if (tab === 'logs') {
     filtrerLogs(); // re-filtrer les logs en mémoire
+  } else if (tab === 'rentabilite') {
+    chargerRentabilite();
   } else {
     chargerTdb(); // comportement normal pour global/collabs/produits
   }
@@ -7430,9 +7464,10 @@ function remplirOngletCollabs(rawSuivi, dMin, dMax, filtEmpVal) {
     const mat   = (r[2]||'').trim() || normNomComplet(((r[1]||'')+' '+(r[0]||'')).trim());
     const nom   = ((r[1]||'').trim()+' '+(r[0]||'').trim()).trim();
     if (!nom) return;
-    if (!stats[mat]) stats[mat] = {nom, heures:0, jours:0, ca:0, avecPhoto:0, total:0, cb:0, esp:0, autres:0};
+    if (!stats[mat]) stats[mat] = {nom, heures:0, dates:new Set(), ca:0, avecPhoto:0, total:0, cb:0, esp:0, autres:0};
     const h = parseFR(r[4]);
-    if (h > 0) { stats[mat].heures += h; stats[mat].jours++; }
+    if (h > 0) stats[mat].heures += h;
+    stats[mat].dates.add((r[3]||'').trim());
     stats[mat].ca     += parseFR(r[6]);
     stats[mat].cb     += parseFR(r[8]);
     stats[mat].esp    += parseFR(r[9]);
@@ -7441,6 +7476,7 @@ function remplirOngletCollabs(rawSuivi, dMin, dMax, filtEmpVal) {
     if ((r[7]||'').trim()) stats[mat].avecPhoto++;
   });
 
+  Object.values(stats).forEach(c => { c.jours = c.dates.size; });   // jours distincts, pas nombre de saisies
   const list = Object.values(stats).filter(c=>c.ca>0||c.heures>0).sort((a,b)=>b.ca-a.ca);
   const totalCA = list.reduce((s,c)=>s+c.ca,0);
   const totalH  = list.reduce((s,c)=>s+c.heures,0);
@@ -7484,17 +7520,19 @@ function remplirOngletCollabs(rawSuivi, dMin, dMax, filtEmpVal) {
     +'</div>';
   }).join('');
 
-  // Tableau horaires
+  // Tableau horaires — alerte au-delà de 48 h si la période ne dépasse pas une semaine
+  const uneSemaine = dMin && dMax && Math.round((dMax - dMin) / 86400000) <= 7;
   const tbody = document.getElementById('tdb-tbody-horaires');
   if (tbody) tbody.innerHTML = list.length
     ? list.map(c => {
-        const cah = c.heures>0?(c.ca/c.heures).toLocaleString('fr-FR',FR2):'—';
+        const cah = c.heures>0?(c.ca/c.heures).toLocaleString('fr-FR',FR2)+' €/h':'—';
         const pct = c.total>0?Math.round(c.avecPhoto/c.total*100)+' %':'—';
-        return '<tr>'
-          +'<td>'+esc(c.nom)+'</td>'
+        const alerte = uneSemaine && c.heures > 48;
+        return '<tr'+(alerte?' style="background:#7f1d1d22"':'')+'>'
+          +'<td>'+esc(c.nom)+(alerte?' <span style="color:var(--danger);font-size:.7rem">&gt;48h</span>':'')+'</td>'
           +'<td class="text-right mono">'+c.heures.toLocaleString('fr-FR',FR1)+' h</td>'
           +'<td class="text-right mono">'+c.jours+'</td>'
-          +'<td class="text-right mono">'+cah+' €/h</td>'
+          +'<td class="text-right mono">'+cah+'</td>'
           +'<td class="text-right mono">'+pct+'</td>'
           +'<td class="text-right mono text-accent">'+c.ca.toLocaleString('fr-FR',{minimumFractionDigits:2})+' €</td>'
           +'</tr>';
@@ -7545,8 +7583,8 @@ function remplirOngletProduits(ventesRaw, dMin, dMax) {
 
   // KPIs
   const setEl = (id, v) => { const e=document.getElementById(id); if(e) e.textContent=v; };
-  setEl('tdb-prod-total', totalProd.toLocaleString('fr-FR',{minimumFractionDigits:2})+' €');
-  setEl('tdb-prod-best',  prodList[0]?prodList[0][0]:'—');
+  setEl('tdb-prod-ca', totalProd.toLocaleString('fr-FR',{minimumFractionDigits:2})+' €');
+  setEl('tdb-prod-top',  prodList[0]?prodList[0][0]:'—');
   setEl('tdb-prod-nb',    prodList.length);
 
   const prodL = prodList.map(e=>e[0]);
@@ -7557,25 +7595,13 @@ function remplirOngletProduits(ventesRaw, dMin, dMax) {
     creerChart('tdb-chart-produits','doughnut',prodL,[{data:prodV,backgroundColor:CHART_COLORS.slice(0,prodL.length),borderWidth:0}],
       {legend:true,extra:{plugins:{legend:{position:'bottom'}}}}
     );
-    // Top CA
-    const top10 = prodList.slice(0,10);
-    creerChart('tdb-chart-top-ca','bar',top10.map(e=>e[0]),
-      [{data:top10.map(e=>e[1].ca),backgroundColor:CHART_COLORS[0],borderRadius:6,borderWidth:0}],
-      {extra:{indexAxis:'y'}}
-    );
-    // Top quantité
-    const topQte = [...prodList].sort((a,b)=>b[1].qte-a[1].qte).slice(0,10);
-    creerChart('tdb-chart-top-qte','bar',topQte.map(e=>e[0]),
-      [{data:topQte.map(e=>e[1].qte),backgroundColor:CHART_COLORS[1],borderRadius:6,borderWidth:0}],
-      {unite:'',extra:{indexAxis:'y'}}
-    );
   }
 
   // Tableau classement
   const tbl = document.getElementById('tdb-tbody-produits-list');
   if (tbl) tbl.innerHTML = prodList.length
     ? prodList.map(([p,s]) =>
-        '<tr><td>'+p+'</td><td style="color:var(--muted);font-size:.75rem">'+s.type+'</td>'
+        '<tr><td>'+esc(p)+'</td><td style="color:var(--muted);font-size:.75rem">'+esc(s.type)+'</td>'
         +'<td class="text-right mono">'+s.qte.toLocaleString('fr-FR',FR2)+'</td>'
         +'<td class="text-right mono text-accent">'+s.ca.toLocaleString('fr-FR',{minimumFractionDigits:2})+' €</td></tr>'
       ).join('')
@@ -7585,8 +7611,8 @@ function remplirOngletProduits(ventesRaw, dMin, dMax) {
   const tventes = document.getElementById('tdb-tbody-v');
   if (tventes) tventes.innerHTML = ventes.length
     ? [...ventes].reverse().slice(0,25).map(r =>
-        '<tr><td style="font-size:.75rem;font-family:var(--font-num)">'+(r[1]||'').trim()+'</td>'
-        +'<td>'+(r[2]||'').trim()+'</td><td>'+(r[5]||'').trim()+'</td>'
+        '<tr><td style="font-size:.75rem;font-family:var(--font-num)">'+esc(r[1])+'</td>'
+        +'<td>'+esc(r[2])+'</td><td>'+esc(r[5])+'</td>'
         +'<td class="text-right mono text-accent">'+parseFR(r[12]).toLocaleString('fr-FR',{minimumFractionDigits:2})+' €</td></tr>'
       ).join('')
     : '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">Aucune vente</td></tr>';
@@ -7714,13 +7740,13 @@ async function chargerTdb() {
 
     // CA moyen par jour de semaine (Lun=0..Dim=6)
     const JOURS_SEM = ['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
-    const caJourSem = Array(7).fill(0), countJourSem = Array(7).fill(0);
+    const caJourSem = Array(7).fill(0), joursVus = Array.from({ length:7 }, () => new Set()); // dates distinctes, pas nombre de saisies
     f.forEach(l=>{
       const j = (l.date.getDay()+6)%7; // 0=Lundi
       caJourSem[j] += l.total;
-      countJourSem[j]++;
+      joursVus[j].add(l.date.toDateString());
     });
-    const moyJourSem = caJourSem.map((ca,i)=>countJourSem[i]>0?ca/countJourSem[i]:0);
+    const moyJourSem = caJourSem.map((ca,i)=>joursVus[i].size?ca/joursVus[i].size:0);
     creerChart('tdb-chart-joursem','bar',JOURS_SEM.map(j=>j.slice(0,3)),
       [{label:'CA moy (€)',data:moyJourSem,backgroundColor:couleursMax(moyJourSem,CHART_COLORS[0]),borderRadius:6,borderWidth:0}],
       {}
@@ -7743,141 +7769,40 @@ async function chargerTdb() {
     // Tableau CA
     const display = [...f].reverse().slice(0,30);
     document.getElementById('tdb-tbody-ca').innerHTML = display.length
-      ? display.map(l=>`<tr><td>${l.date.toLocaleDateString('fr-FR')}</td><td>${l.magasin}</td><td>${l.employe}</td><td class="text-right mono text-accent">${l.total.toLocaleString('fr-FR',{minimumFractionDigits:2})} €</td></tr>`).join('')
+      ? display.map(l=>`<tr><td>${l.date.toLocaleDateString('fr-FR')}</td><td>${esc(l.magasin)}</td><td>${esc(l.employe)}</td><td class="text-right mono text-accent">${l.total.toLocaleString('fr-FR',{minimumFractionDigits:2})} €</td></tr>`).join('')
       : '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">Aucune donnée</td></tr>';
 
   } catch(e) { showToast('❌ TdB: '+e.message,'error'); console.error(e); }
 
+  // 🔐 Périmètre et filtre magasin, communs aux deux onglets ci-dessous
+  const magOk = m => { m = String(m ?? '').trim(); return peutVoirMagasin(m) && (!filtMagVal || normNom(m) === normNom(filtMagVal)); };
+
   // ═══ Onglet Collaborateurs ═══
   try {
     const rawSuivi2 = window._rawSuiviTdb || await sheetsGet(tdbId, 'Suivi collaborateurs!A2:L').then(r=>r.filter(x=>x[0]||x[1]||x[3]));
-    remplirOngletCollabs(rawSuivi2, dMin, dMax, filtEmpVal);
+    remplirOngletCollabs(rawSuivi2.filter(r => magOk(r[11])), dMin, dMax, filtEmpVal);
   } catch(e) { console.error('Collabs:', e.message); }
 
   // ═══ Onglet Produits ═══
   try {
-    const ventesRaw2 = await sheetsGet(tdbId, '📥 Données brutes vente produit!A5:P');
+    const ventesRaw2 = (await sheetsGet(tdbId, '📥 Données brutes vente produit!A5:P'))
+      .filter(r => magOk(r[3]) && (!filtEmpVal || normNom(String(r[2] ?? '')) === normNom(filtEmpVal)));
     remplirOngletProduits(ventesRaw2, dMin, dMax);
   } catch(e) { console.error('Produits:', e.message); }
-
-  // Horaires collaborateurs depuis Suivi collaborateurs
-  // Colonnes : A=Nom B=Prénom C=Matricule D=Date E=Heures F=HorairesTexte G=CA
-  try {
-      const rawSuivi = (await sheetsGet(tdbId, 'Suivi collaborateurs!A2:G')).filter(r=>r[0]||r[1]);
-      // Filtrer par date
-      const suiviFiltré = rawSuivi.filter(r=>{
-        const d = parseDateFR(r[3]||'');
-        if (!d) return false;
-        if (dMin && d < dMin) return false;
-        if (dMax && d > dMax) return false;
-        return true;
-      });
-
-      // Agréger par collaborateur
-      const stats = {};
-      suiviFiltré.forEach(r => {
-        const nom = ((r[1]||'')+' '+(r[0]||'')).trim();
-        const h = parseFR(r[4]);
-        const ca = parseFR(r[6]);
-        if (!stats[nom]) stats[nom]={heures:0,ca:0,alertes:[],jours:new Set(),total:0,avecPhoto:0};
-        stats[nom].heures += h;
-        stats[nom].ca += ca;
-        stats[nom].jours.add((r[3]||'').trim());
-        stats[nom].total++;
-        if ((r[7]||'').trim()) stats[nom].avecPhoto++;
-      });
-
-      // Alerte si > 48h sur la période si période = 1 semaine
-      const nbJoursPeriode = dMin && dMax ? (dMax-dMin)/(1000*3600*24) : 999;
-
-      const tbody = document.getElementById('tdb-tbody-horaires');
-      const rows = Object.entries(stats).sort((a,b)=>b[1].heures-a[1].heures);
-      tbody.innerHTML = rows.length
-        ? rows.map(([nom,s])=>{
-            const caH = s.heures>0 ? (s.ca/s.heures).toLocaleString('fr-FR',FR2) : '—';
-            const alerte = nbJoursPeriode<=7 && s.heures>48;
-            return `<tr ${alerte?'style="background:#7f1d1d22"':''}>
-              <td>${esc(nom)}${alerte?' <span style="color:var(--danger);font-size:.7rem">>48h</span>':''}</td>
-              <td class="text-right mono">${s.heures.toLocaleString('fr-FR',FR1)} h</td>
-              <td class="text-right mono">${s.jours.size}</td>
-              <td class="text-right mono">${caH!=='—'?caH+' €/h':'—'}</td>
-              <td class="text-right mono">${s.total ? Math.round(s.avecPhoto/s.total*100)+' %' : '—'}</td>
-              <td class="text-right mono text-accent">${s.ca.toLocaleString('fr-FR',{minimumFractionDigits:2})} €</td>
-            </tr>`;
-          }).join('')
-        : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px">Aucun horaire sur cette période</td></tr>';
-    } catch(e) { console.warn('Horaires:', e.message); }
-
-  // Ventes
-  try {
-    // ── Ventes depuis 📥 Données brutes vente produit ──
-    // Colonnes : A=N° B=Date C=Collaborateur D=Magasin E=N°Vente F=Produit G=Type H=Quotité I=Qté J=PrixHT K=TVA L=TotalHT M=TotalTTC
-    let ventes = [];
-    try {
-      ventes = (await sheetsGet(tdbId, '📥 Données brutes vente produit!A5:P')).filter(r=>r[1]||r[2]);
-      // 🔐 Périmètre magasins (col D = index 3)
-      if (!aAccesTousMagasins()) ventes = ventes.filter(r => peutVoirMagasin((r[3]||'').trim()));
-      if (dMin||dMax) ventes = ventes.filter(r=>{
-        const d=parseDateFR(r[1]); if(!d) return false;
-        if(dMin&&d<dMin) return false;
-        if(dMax&&d>dMax) return false;
-        return true;
-      });
-      if (filtMagVal) ventes = ventes.filter(r=>normNom(r[3]||'')===normNom(filtMagVal));
-      if (filtEmpVal) ventes = ventes.filter(r=>normNom(r[2]||'')===normNom(filtEmpVal));
-    } catch(ev) { console.warn('Ventes TdB:', ev.message); }
-    const display2 = [...ventes].reverse().slice(0,30);
-    document.getElementById('tdb-thead-v').innerHTML = '<tr><th>Date</th><th>Collaborateur</th><th>Magasin</th><th>Produit</th><th class="text-right">TTC</th></tr>';
-    document.getElementById('tdb-tbody-v').innerHTML = display2.length
-      ? display2.map(r=>{
-          const d=parseDateFR(r[1]); const ds=d?d.toLocaleDateString('fr-FR'):'—';
-          return `<tr><td>${ds}</td><td>${r[2]||'—'}</td><td>${r[3]||'—'}</td><td>${r[5]||'—'}</td><td class="text-right mono text-accent">${parseFR(r[12]).toLocaleString('fr-FR',{minimumFractionDigits:2})} €</td></tr>`;
-        }).join('')
-      : '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px">Aucune vente</td></tr>';
-
-    // ── Graphiques produits ──
-    await new Promise(r=>setTimeout(r,50));
-
-    // CA par produit (camembert)
-    const caParProduit = {};
-    const qteParProduit = {};
-    ventes.forEach(r => {
-      const prod = (r[5]||'').trim();
-      if (!prod) return;
-      caParProduit[prod] = (caParProduit[prod]||0) + parseFR(r[12]);
-      qteParProduit[prod] = (qteParProduit[prod]||0) + parseFR(r[8]);
-    });
-
-    // Camembert CA par produit
-    const prodL = Object.keys(caParProduit).sort((a,b)=>caParProduit[b]-caParProduit[a]);
-    const prodV = prodL.map(p=>caParProduit[p]);
-    creerChart('tdb-chart-produits','doughnut',prodL,
-      [{data:prodV,backgroundColor:CHART_COLORS.slice(0,Math.min(prodL.length,10)),borderWidth:0}],
-      {legend:true,extra:{plugins:{legend:{position:'right'}}}}
-    );
-
-    // Top 10 ventes en € (barres horizontales)
-    const top10CA = prodL.slice(0,10);
-    const top10CAV = top10CA.map(p=>caParProduit[p]);
-    creerChart('tdb-chart-top-ca','bar',top10CA,
-      [{data:top10CAV,backgroundColor:CHART_COLORS[0],borderRadius:4,borderWidth:0}],
-      {extra:{indexAxis:'y'}}
-    );
-
-    // Top 10 ventes en quantité
-    const prodQteL = Object.keys(qteParProduit).sort((a,b)=>qteParProduit[b]-qteParProduit[a]).slice(0,10);
-    const prodQteV = prodQteL.map(p=>qteParProduit[p]);
-    creerChart('tdb-chart-top-qte','bar',prodQteL,
-      [{data:prodQteV,backgroundColor:CHART_COLORS[1],borderRadius:4,borderWidth:0}],
-      {unite:'',extra:{indexAxis:'y'}}
-    );
-
-  } catch(e) { console.warn('Ventes TdB:', e.message); }
 }
 
 // ══════════════════════════════════════════════════════════════
 // EXPORT PDF TDB MANAGER
 // ══════════════════════════════════════════════════════════════
+// Les polices standard du PDF ne connaissent pas les espaces insécables de toLocaleString('fr-FR')
+const txtPdf = v => String(v ?? '').replace(/[\u202f\u00a0]/g, ' ');
+// Tableau CA commun aux deux exports : du plus récent au plus ancien, depuis les données et non depuis l'écran
+function lignesCAPdf(lignes) {
+  const eur = n => (n||0).toLocaleString('fr-FR', FR2) + ' €';
+  return [...lignes].sort((x, y) => y.date - x.date)
+    .map(l => [l.date.toLocaleDateString('fr-FR'), l.magasin, l.employe, eur(l.cb), eur(l.esp), eur(l.autres), eur(l.total)]);
+}
+
 async function exporterTdb() {
   if (!window.jspdf) { showToast('⏳ Chargement jsPDF…','info'); await new Promise(r=>setTimeout(r,1200)); }
   showToast('⏳ Génération du PDF…','info');
@@ -7888,8 +7813,10 @@ async function exporterTdb() {
     const C = {fond:[13,15,20],card:[30,34,48],vert:[30,79,216],blanc:[255,255,255],gris:[150,160,180],accent:[91,143,249],bleu:[96,165,250],amber:[245,158,11],ligne1:[22,25,35],ligne2:[30,34,48]};
     const now = new Date();
     const dateStr = now.toLocaleDateString('fr-FR');
-    const filtDu = document.getElementById('tdb-filtre-du')?.value || '';
-    const filtAu = document.getElementById('tdb-filtre-au')?.value || '';
+    if (!window._tdbLignes) await chargerTdb();
+    // Période des données affichées (et non des champs, qui ont pu changer sans « Appliquer »)
+    const jourFR = (d, vide) => d ? d.toLocaleDateString('fr-FR') : vide;
+    const periode = `${jourFR(window._tdbDMin, 'début')} au ${jourFR(window._tdbDMax, 'fin')}`;
 
     function header(titre) {
       pdf.setFillColor(...C.fond); pdf.rect(0,0,pW,pH,'F');
@@ -7899,7 +7826,7 @@ async function exporterTdb() {
       pdf.setFont('helvetica','normal'); pdf.setFontSize(10);
       pdf.text(titre, 48, 11);
       pdf.setFontSize(8);
-      pdf.text(`${filtDu} → ${filtAu} | Généré le ${dateStr}`, pW-8, 11, {align:'right'});
+      pdf.text(`${periode} | Généré le ${dateStr}`, pW-8, 11, {align:'right'});
     }
 
     function tableHeader(cols, widths, y) {
@@ -7911,7 +7838,7 @@ async function exporterTdb() {
       if(ri%2===0){pdf.setFillColor(...C.ligne2);}else{pdf.setFillColor(...C.ligne1);}
       pdf.rect(8,y,pW-16,7,'F');
       pdf.setTextColor(...C.blanc); pdf.setFont('helvetica','normal'); pdf.setFontSize(7);
-      let x=10; cells.forEach((c,i)=>{pdf.text(String(c||'—').trim().slice(0,35),x+1,y+4.8);x+=widths[i];}); return y+7;
+      let x=10; cells.forEach((c,i)=>{pdf.text(txtPdf(c||'—').trim().slice(0,35),x+1,y+4.8);x+=widths[i];}); return y+7;
     }
 
     // ── PAGE 1 : KPIs + graphiques ──
@@ -7930,7 +7857,7 @@ async function exporterTdb() {
       pdf.setTextColor(...C.gris); pdf.setFont('helvetica','bold'); pdf.setFontSize(6);
       pdf.text(k.lbl.toUpperCase(),x+3,y+6);
       pdf.setTextColor(...k.col); pdf.setFont('helvetica','bold'); pdf.setFontSize(9);
-      pdf.text(document.getElementById(k.id)?.textContent||'—',x+3,y+14);
+      pdf.text(txtPdf(document.getElementById(k.id)?.textContent||'—'),x+3,y+14);
     });
 
     // Graphiques
@@ -7970,20 +7897,18 @@ async function exporterTdb() {
     const colsCA=['Date','Magasin','Employé','CB','Espèces','Autres','Total'];
     const wCA=[28,60,48,24,24,22,30];
     tY=tableHeader(colsCA,wCA,tY);
-    [...document.querySelectorAll('#tdb-tbody-ca tr')].forEach((tr,ri)=>{
-      if(tY>pH-10) return;
-      const cells=[...tr.querySelectorAll('td')].map(td=>td.textContent.trim());
-      if(!cells.length) return;
+    lignesCAPdf(window._tdbLignes || []).forEach((cells,ri)=>{
+      if(tY>pH-10){pdf.addPage();header('Saisies de CA (suite)');tY=tableHeader(colsCA,wCA,19);}
       tY=tableRow(cells,wCA,tY,ri);
     });
 
     // ── PAGE 2 : Détail ventes ──
-    const vRows=[...document.querySelectorAll('#tdb-tbody-v tr')].filter(tr=>tr.querySelectorAll('td').length>0);
+    const colsV=['Date','Collaborateur','Produit','Total TTC'];
+    const vRows=[...document.querySelectorAll('#tdb-tbody-v tr')].filter(tr=>tr.querySelectorAll('td').length===colsV.length);
     if(vRows.length){
       pdf.addPage();
-      header('Détail des ventes');
-      const colsV=['Date','Collaborateur','Magasin','Produit','Total TTC'];
-      const wV=[28,45,55,130,30];
+      header('Dernières ventes');
+      const wV=[30,65,140,40];
       let tY2=tableHeader(colsV,wV,19);
       vRows.forEach((tr,ri)=>{
         if(tY2>pH-10){pdf.addPage();pdf.setFillColor(...C.fond);pdf.rect(0,0,pW,pH,'F');tY2=tableHeader(colsV,wV,5);}
@@ -7995,7 +7920,7 @@ async function exporterTdb() {
 
     pdf.save(`TdB_Manager_${dateStr.replace(/\//g,'-')}.pdf`);
     showToast('✅ PDF exporté !','success');
-    logAction('system', `Export PDF TDB téléchargé`, `Période: ${filtDu} → ${filtAu}`);
+    logAction('system', `Export PDF TDB téléchargé`, `Période: ${periode}`);
   } catch(e){ showToast('❌ '+e.message,'error'); console.error(e); }
 }
 
@@ -8473,6 +8398,8 @@ async function exporterPlanning() {
 // ══════════════════════════════════════════════════════════════
 async function exporterHistorique() {
   if (!window.jspdf) { showToast('⏳ Chargement jsPDF…','info'); await new Promise(r=>setTimeout(r,1200)); }
+  if (!_histoLignes.length) await chargerHistorique();
+  if (!_histoLignes.length) { showToast('⚠️ Aucune saisie à exporter : vérifiez la période ou actualisez','error'); return; }
   showToast('⏳ Génération du PDF…','info');
   try {
     const {jsPDF} = window.jspdf;
@@ -8512,7 +8439,7 @@ async function exporterHistorique() {
       pdf.setTextColor(...C.blanc); pdf.setFont('helvetica','normal'); pdf.setFontSize(7);
       let x=10;
       cells.forEach((c,i)=>{
-        const txt = String(c||'—').trim().slice(0,maxLen);
+        const txt = txtPdf(c||'—').trim().slice(0,maxLen);
         pdf.text(txt,x+1,y+4.8);
         x+=widths[i];
       });
@@ -8525,7 +8452,7 @@ async function exporterHistorique() {
     // KPIs
     const kpis=[
       {id:'h-total',lbl:'CA Total',col:C.accent},
-      {id:'h-jours',lbl:'Jours saisis',col:C.bleu},
+      {id:'h-saisies',lbl:'Saisies',col:C.bleu},
       {id:'h-cb',lbl:'Total CB',col:C.blanc},
       {id:'h-esp',lbl:'Espèces',col:C.amber},
     ];
@@ -8536,66 +8463,30 @@ async function exporterHistorique() {
       pdf.setTextColor(...C.gris); pdf.setFont('helvetica','bold'); pdf.setFontSize(6.5);
       pdf.text(k.lbl.toUpperCase(),x+3,y+6);
       pdf.setTextColor(...k.col); pdf.setFont('helvetica','bold'); pdf.setFontSize(10);
-      pdf.text(document.getElementById(k.id)?.textContent||'—',x+3,y+14);
+      pdf.text(txtPdf(document.getElementById(k.id)?.textContent||'—'),x+3,y+14);
     });
 
-    // Graphiques depuis canvas
-    let gY=40;
-    const cvEvo=document.getElementById('chart-evolution');
-    const cvMag=document.getElementById('chart-magasin');
-    const cvVen=document.getElementById('chart-vendeur');
-    const cvPay=document.getElementById('chart-paiements');
-
-    // Évolution (large)
-    pdf.setFillColor(...C.card); pdf.roundedRect(8,gY,pW*0.48-6,65,2,2,'F');
+    // Évolution du CA, sur toute la largeur (proportions du graphique conservées)
+    const gY=40, cvEvo=document.getElementById('chart-evolution');
+    pdf.setFillColor(...C.card); pdf.roundedRect(8,gY,pW-16,65,2,2,'F');
     pdf.setTextColor(...C.gris); pdf.setFont('helvetica','bold'); pdf.setFontSize(7);
     pdf.text('EVOLUTION DU CA',10,gY+6);
-    if(cvEvo?.width>10) pdf.addImage(cvEvo.toDataURL('image/png'),'PNG',10,gY+8,pW*0.48-10,54);
-
-    // 3 petits graphiques
-    const gW2=pW*0.165, gX=[pW*0.48+2, pW*0.48+gW2+4, pW*0.48+gW2*2+6];
-    const gLbl=['PAR MAGASIN','PAR VENDEUR','PAIEMENTS'];
-    const gCanv=[cvMag,cvVen,cvPay];
-    gCanv.forEach((cv,i)=>{
-      pdf.setFillColor(...C.card); pdf.roundedRect(gX[i],gY,gW2,65,2,2,'F');
-      pdf.setTextColor(...C.gris); pdf.setFont('helvetica','bold'); pdf.setFontSize(6);
-      pdf.text(gLbl[i],gX[i]+2,gY+6);
-      if(cv?.width>10) pdf.addImage(cv.toDataURL('image/png'),'PNG',gX[i]+1,gY+8,gW2-2,54);
-    });
+    if(cvEvo?.width>10){
+      const k=Math.min((pW-20)/cvEvo.width,54/cvEvo.height), w=cvEvo.width*k, h=cvEvo.height*k;
+      pdf.addImage(cvEvo.toDataURL('image/png'),'PNG',(pW-w)/2,gY+8,w,h);
+    }
 
     // Tableau CA
     let tY=gY+68;
     pdf.setTextColor(...C.gris); pdf.setFont('helvetica','bold'); pdf.setFontSize(7.5);
-    pdf.text('DERNIÈRES ENTRÉES CA',10,tY); tY+=4;
+    pdf.text('SAISIES DE CA',10,tY); tY+=4;
     const colsCA=['Date','Magasin','Employé','CB','Espèces','Autres','Total'];
     const wCA=[28,62,48,24,24,22,30];
     tY=tableHeader(colsCA,wCA,tY);
-    [...document.querySelectorAll('#histo-tbody tr')].forEach((tr,ri)=>{
-      if(tY>pH-10) return;
-      const cells=[...tr.querySelectorAll('td')].map(td=>td.textContent.trim());
-      if(!cells.length) return;
+    lignesCAPdf(_histoLignes).forEach((cells,ri)=>{
+      if(tY>pH-10){pdf.addPage();header('Rapport CA (suite)');tY=tableHeader(colsCA,wCA,19);}
       tY=tableRow(cells,wCA,tY,ri,25);
     });
-
-    // ── PAGE 2 : Toutes les ventes ──
-    const venteRows=[...document.querySelectorAll('#ventes-tbody tr')].filter(tr=>tr.querySelectorAll('td').length>0);
-    if(venteRows.length){
-      pdf.addPage();
-      header('Détail des ventes');
-      const colsV=['Date','Collaborateur','Magasin','Produit','Total TTC'];
-      const wV=[28,45,55,130,30];
-      let tY2=tableHeader(colsV,wV,19);
-      venteRows.forEach((tr,ri)=>{
-        if(tY2>pH-10){
-          pdf.addPage();
-          pdf.setFillColor(...C.fond); pdf.rect(0,0,pW,pH,'F');
-          tY2=tableHeader(colsV,wV,5);
-        }
-        const cells=[...tr.querySelectorAll('td')].map(td=>td.textContent.trim());
-        if(!cells.length) return;
-        tY2=tableRow(cells,wV,tY2,ri,60);
-      });
-    }
 
     pdf.save(`Rapport_CA_${dateStr.replace(/\//g,'-')}.pdf`);
     showToast('✅ PDF exporté !','success');
