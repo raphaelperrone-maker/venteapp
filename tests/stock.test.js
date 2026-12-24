@@ -54,6 +54,15 @@ const commandes = async () => {
     check('Produit non transféré : reste « En cours »', savon[12] === 'En cours' && savon[14] === '', savon);
   });
 
+  await partie('Commande sans magasin choisi', { role: 'admin' }, async b => {
+    await b.page.evaluate(() => { utilisateurConnecte.magasinPrincipal = ''; document.getElementById('stock-magasin').value = ''; });
+    await b.ecran('stock');
+    await b.page.evaluate(() => chargerCommandesManager()); await pause(b);
+    await b.page.evaluate(m => validerCommande(m), LAVANDE); await pause(b);
+    const p = await b.page.evaluate(() => document.querySelector('#transfert-lignes select')?.value);
+    check('Aucun magasin choisi : le transfert est quand même pré-rempli', p === MIEL, p);
+  });
+
   await partie('Commande abandonnée', { role: 'admin' }, async b => {
     await b.ecran('stock');
     await b.page.evaluate(() => chargerCommandesManager()); await pause(b);
@@ -111,6 +120,25 @@ const commandes = async () => {
 };
 
 const stocks = async () => {
+  await partie('Changement de magasin', { role: 'admin' }, async b => {
+    await b.ecran('stock');
+    await valeur(b, '#stock-magasin', LAVANDE); await pause(b);
+    await b.page.evaluate(() => { toggleEtatStocks(); document.getElementById('etat-0').value = '99'; });
+    b.etat.panne = c => c.action === 'get' ? 'Coupure' : null;
+    await valeur(b, '#stock-magasin', OLIVIER); await pause(b);
+    b.etat.panne = null; b.ecritures.length = 0;
+    await b.page.evaluate(() => envoyerEtatStocks()); await pause(b);
+    check('Tableau non rechargé : les quantités de l\'ancien magasin ne partent pas sur le nouveau', !b.ecritures.some(e => e.range.includes(STOCK)), b.ecritures.map(e => e.range));
+
+    // Première réponse en retard : elle ne doit pas s'afficher sous le nom du second magasin
+    const avant = +stock(b, SAVON, LAVANDE)[6], apres = +stock(b, SAVON, OLIVIER)[6];
+    await b.page.evaluate(() => { const vrai = sheetsGet; let n = 0; window.sheetsGet = async (...a) => { const r = await vrai(...a); if (a[1].includes('Stock Global') && !n++) await new Promise(f => setTimeout(f, 500)); return r; }; });
+    await valeur(b, '#stock-magasin', LAVANDE); await pause(b, 150);
+    await valeur(b, '#stock-magasin', OLIVIER); await pause(b, 900);
+    const vu = await b.page.evaluate(n => +[...document.querySelectorAll('#stock-tbody tr')].find(t => t.cells[0].textContent === n).cells[3].textContent, SAVON);
+    check('Réponses dans le désordre : stock du magasin choisi', avant !== apres && vu === apres, { avant, apres, vu });
+  });
+
   await partie('État des stocks', { role: 'admin' }, async b => {
     await b.ecran('stock');
     await valeur(b, '#stock-magasin', LAVANDE); await pause(b);
@@ -253,6 +281,7 @@ const planning = async () => {
     check('Coupure pendant l\'envoi des dispos : celles des collègues restent', noms().includes('Bob Durand') && noms().includes('Alice Martin'), noms());
     b.etat.panne = null;
     b.sheets['Planning'][3][0] = '07/12/2026 12:00:00'; b.sheets['Planning'][3][1] = 'Alice Martin'; b.sheets['Planning'][3][2] = OLIVIER; b.sheets['Planning'][3][3] = 'Dimanche';
+    b.etat.panne = c => c.action === 'clear' ? 'Coupure' : null;   // une seule écriture : aucun effacement séparé à rater
     await remplir(); await b.page.evaluate(() => envoyerDisponibilites()); await pause(b, 600);
     check('Dispos remplacées sans résidu de l\'ancien envoi', noms().sort().join() === 'Alice Martin,Bob Durand' && b.sheets['Planning'].slice(1).some(r => r[3] === 'Mercredi'), b.sheets['Planning'].slice(1).map(r => r.slice(0, 4)));
     check('Grille du planning non touchée', b.sheets['Planning'][1][6] === LAVANDE);
@@ -275,6 +304,11 @@ const notifications = async () => {
     await b.page.clock.setSystemTime(new Date('2026-12-14T08:00:00+01:00'));
     t = await b.page.evaluate(async () => { fermerNotif(); await verifierNouveauPlanning(); return document.getElementById('notif-banner').classList.contains('show'); });
     check('Rotation du lundi : pas d\'alerte', t === false, t);
+    // Planning publié pendant une absence, vu seulement une fois sa semaine commencée
+    await b.page.clock.setSystemTime(new Date('2026-12-21T08:00:00+01:00'));
+    poser(b, 6, [['Magasin/Jour', 'Lun 21/12'], [LAVANDE, 'Bob Durand']]);
+    t = await b.page.evaluate(async () => { fermerNotif(); await verifierNouveauPlanning(); return document.getElementById('notif-banner').classList.contains('show'); });
+    check('Planning jamais vu, découvert au début de sa semaine : alerte', t === true, t);
   });
 
   await partie('Rappels', { role: 'employe' }, async b => {

@@ -1400,8 +1400,8 @@ async function chargerDisponibilites() {
 
     container.innerHTML = `<div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">${dispos.length} réponse(s) reçue(s) :</div>` +
       dispos.map(r=>`<div style="background:var(--surface);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:.78rem">
-        <strong>${r[1]||'—'}</strong> — ${r[2]||'—'}<br>
-        <span style="color:var(--accent)">${r[3]||'—'}</span>
+        <strong>${esc(r[1]||'—')}</strong> — ${esc(r[2]||'—')}<br>
+        <span style="color:var(--accent)">${esc(r[3]||'—')}</span>
       </div>`).join('');
 
     // Stocker pour la génération
@@ -4417,8 +4417,8 @@ async function ouvrirCommandeStock() {
       <div style="background:var(--surface);border-radius:8px;padding:10px;margin-bottom:8px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <div>
-            <div style="font-weight:600;font-size:.85rem">${c.produit}</div>
-            <div style="font-size:.72rem;color:var(--muted)">${c.type} — ${c.quotite}</div>
+            <div style="font-weight:600;font-size:.85rem">${esc(c.produit)}</div>
+            <div style="font-size:.72rem;color:var(--muted)">${esc(c.type)} — ${esc(c.quotite)}</div>
           </div>
           <div style="text-align:right;font-size:.72rem;color:var(--muted)">
             Stock: <b style="color:var(--text)">${c.stockActuel}</b><br>
@@ -4542,10 +4542,10 @@ function afficherCommandesFiltrees() {
   div.innerHTML = Object.entries(parMagasin).map(([mag, cmds]) => `
     <div style="background:var(--surface);border-radius:10px;padding:10px;margin-bottom:10px">
       <div style="font-weight:600;font-size:.82rem;margin-bottom:6px;color:var(--accent)">${esc(mag)}</div>
-      <div style="font-size:.72rem;color:var(--muted);margin-bottom:8px">Par ${cmds[0].collab} — ${cmds[0].date}</div>
+      <div style="font-size:.72rem;color:var(--muted);margin-bottom:8px">Par ${esc(cmds[0].collab)} — ${esc(cmds[0].date)}</div>
       ${cmds.map(c => `
         <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:.78rem">
-          <span>${c.produit}</span>
+          <span>${esc(c.produit)}</span>
           <span style="color:var(--muted)">Stock: ${c.stockActuel} | Demandé: <b style="color:var(--accent)">${c.stockDemande} ${c.quotite==='Kilogramme'?'kg':'u'}</b></span>
         </div>
       `).join('')}
@@ -4584,7 +4584,13 @@ function modifierCommande(magasin) {
   _ouvrirTransfertDepuisCommande(magasin, cmds, 'modifier');
 }
 
-function _ouvrirTransfertDepuisCommande(magasin, cmds, mode) {
+async function _ouvrirTransfertDepuisCommande(magasin, cmds, mode) {
+  // Aucun magasin choisi sur l'écran : le catalogue n'a pas encore été chargé
+  if (!catalogueStocks.length) {
+    try { await chargerCatalogueStocks(); }
+    catch(e) { showToast('❌ Catalogue indisponible : ' + e.message, 'error'); return; }
+  }
+
   // Fermer la zone commandes et ouvrir le transfert pré-rempli
   document.getElementById('zone-transfert').style.display = 'block';
   document.getElementById('zone-commandes-manager').style.display = 'none';
@@ -8042,7 +8048,7 @@ function remplirSelectsStock() {
     if (!sel) return;
     const cur = sel.value;
     sel.innerHTML = '<option value="">— Choisir —</option>' +
-      magasinsList.map(m=>`<option value="${m}"${m===cur?' selected':''}>${m}</option>`).join('');
+      magasinsList.map(m=>`<option value="${esc(m)}"${m===cur?' selected':''}>${esc(m)}</option>`).join('');
   });
   // Pré-sélectionner le magasin principal
   const mag = utilisateurConnecte?.magasinPrincipal || '';
@@ -8052,11 +8058,24 @@ function remplirSelectsStock() {
   }
 }
 
+// Catalogue proposé dans l'écran Stocks (état, transferts)
+async function chargerCatalogueStocks() {
+  const rawProd = await sheetsGet(getConfig('cfg-db-id'), "Produit (à mettre à jour)!A2:K2000");
+  catalogueStocks = rawProd.filter(r=>r[0]).map(r => ({
+    nom: (r[0]||'').trim(),
+    type: (r[1]||'').trim(),
+    quotite: (r[2]||'').trim(),
+    tva: parseFloat(r[3]) || 0.2,
+    prixHT: parseFR(r[4]),
+    prixTTC: parseFR(r[5]),
+    seuil: parseFR(r[6]) || 0
+  }));
+}
+
 // Charger les stocks depuis le sheet
 async function chargerStocks() {
   const magasin = document.getElementById('stock-magasin')?.value;
   const tdbId = getConfig('cfg-tdb-id');
-  const dbId = getConfig('cfg-db-id');
   const tbody = document.getElementById('stock-tbody');
 
   // Remplir les selects si pas encore fait
@@ -8072,20 +8091,12 @@ async function chargerStocks() {
 
   try {
     // 1. Charger le catalogue produits depuis BDD
-    const rawProd = await sheetsGet(dbId, "Produit (à mettre à jour)!A2:K2000");
-    catalogueStocks = rawProd.filter(r=>r[0]).map(r => ({
-      nom: (r[0]||'').trim(),
-      type: (r[1]||'').trim(),
-      quotite: (r[2]||'').trim(),
-      tva: parseFloat(r[3]) || 0.2,
-      prixHT: parseFR(r[4]),
-      prixTTC: parseFR(r[5]),
-      seuil: parseFR(r[6]) || 0
-    }));
+    await chargerCatalogueStocks();
 
     // 2. Charger les stocks existants depuis 📦 Stock Global
     stocksData = (await sheetsGet(tdbId, "📦 Stock Global!A3:L")).filter(r=>r[0]&&r[1]);
-    const existants = stocksData;
+    // Magasin changé pendant le chargement : l'autre appel affichera le bon
+    if (document.getElementById('stock-magasin').value !== magasin) return;
 
     // 3. Construire les filtres type
     const types = [...new Set(catalogueStocks.map(p=>p.type).filter(Boolean))].sort();
@@ -8148,9 +8159,9 @@ function afficherTableauStocks(magasin) {
     const pTTC = prod.prixTTC ? prod.prixTTC.toLocaleString('fr-FR',{minimumFractionDigits:2})+' €' : '—';
 
     return `<tr>
-      <td style="font-weight:600">${prod.nom}</td>
-      <td style="color:var(--muted)">${prod.type}</td>
-      <td style="color:var(--muted);text-align:center">${prod.quotite}</td>
+      <td style="font-weight:600">${esc(prod.nom)}</td>
+      <td style="color:var(--muted)">${esc(prod.type)}</td>
+      <td style="color:var(--muted);text-align:center">${esc(prod.quotite)}</td>
       <td style="text-align:center;font-family:var(--font-num);font-weight:600;color:${stockActuel===null?'var(--muted)':stockActuel<=0?'var(--danger)':'var(--text)'}">
         ${stockActuel===null ? '—' : stockActuel}
       </td>
@@ -8163,12 +8174,12 @@ function afficherTableauStocks(magasin) {
 }
 
 // Réécrit un bloc de lignes SANS vider d'abord : effacer puis écrire faisait tout perdre
-// si le réseau coupait entre les deux. Les lignes sont complétées par des cellules vides
-// (l'API n'écrase que les cellules envoyées) et seul le surplus de l'ancien bloc est effacé.
+// si le réseau coupait entre les deux. Une seule écriture : les lignes sont complétées par des
+// cellules vides (l'API n'écrase que les cellules envoyées), y compris sur le surplus de l'ancien bloc.
 async function ecrirePuisTronquer(id, onglet, ligne1, derniereCol, lignes, nbAvant) {
   const nbCols = derniereCol.charCodeAt(0) - 64;
-  if (lignes.length) await sheetsPut(id, `${onglet}!A${ligne1}`, grillePleine(lignes, lignes.length, nbCols));
-  if (nbAvant > lignes.length) await sheetsClear(id, `${onglet}!A${ligne1 + lignes.length}:${derniereCol}${ligne1 + nbAvant - 1}`);
+  const nb = Math.max(lignes.length, nbAvant);
+  if (nb) await sheetsPut(id, `${onglet}!A${ligne1}`, grillePleine(lignes, nb, nbCols));
 }
 
 // ── État des stocks ──
@@ -8185,6 +8196,7 @@ function toggleEtatStocks() {
 function remplirEtatStocks() {
   const tbody  = document.getElementById('etat-tbody');
   const magasin = document.getElementById('stock-magasin')?.value || '';
+  tbody.dataset.magasin = magasin;
   if (!catalogueStocks.length) {
     tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">Choisissez un magasin</td></tr>';
     return;
@@ -8215,8 +8227,8 @@ function remplirEtatStocks() {
       ? 'border-color:rgba(91,143,249,.4);background:rgba(91,143,249,.06)'
       : '';
     return `<tr>
-      <td style="font-weight:600">${prod.nom}</td>
-      <td style="color:var(--muted)">${prod.type}</td>
+      <td style="font-weight:600">${esc(prod.nom)}</td>
+      <td style="color:var(--muted)">${esc(prod.type)}</td>
       <td style="text-align:center;font-family:var(--font-num)">${stockActuel===null?'—':stockActuel}</td>
       <td style="text-align:center"><input type="number" class="stock-input" id="etat-${i}" min="0" step="0.01" placeholder="0" value="${valeurInput}" style="${inputStyle}" oninput="this.style.borderColor='';this.style.background=''"></td>
     </tr>`;
@@ -8227,6 +8239,8 @@ async function envoyerEtatStocks() {
   const magasin = document.getElementById('stock-magasin')?.value;
   const tdbId = getConfig('cfg-tdb-id');
   if (!magasin || !tdbId) { showToast('⚠️ Magasin requis','error'); return; }
+  // Magasin changé mais tableau pas (encore) rechargé : ces quantités sont celles de l'ancien
+  if (document.getElementById('etat-tbody').dataset.magasin !== magasin) { showToast('⚠️ Tableau pas encore chargé pour ce magasin — touchez « Actualiser les stocks »','error'); return; }
 
   const lignesAEcrire = [];
   catalogueStocks.forEach((prod, i) => {
@@ -8925,7 +8939,7 @@ async function verifierNouveauPlanning(rappels = '') {
       if (!s || s < semaine || lues.has(s)) return;
       lues.add(s);
       const empreinte = empreintePlanning(rows);
-      if (empreinte && empreinte !== vues[s] && (s in vues || s > semaine)) nouveau = true;
+      if (empreinte && empreinte !== vues[s]) nouveau = true;
       vues[s] = empreinte;
     });
     localStorage.setItem(cle, JSON.stringify(vues));
