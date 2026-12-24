@@ -296,11 +296,11 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
       <div class="vcol-header">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
         Produits
-        <span id="top10-source-label" style="font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0;font-size:.6rem;margin-left:auto"></span>
+        <span id="top10-source-label" style="font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0;font-size:.72rem;margin-left:auto"></span>
         <button id="btn-actualiser-catalogue"
           onclick="actualiserCatalogueEtStocks(this)"
           title="Actualiser les produits et les stocks"
-          style="display:flex;align-items:center;gap:5px;padding:4px 9px;border-radius:var(--radius-sm);border:1.5px solid var(--border);background:transparent;color:var(--muted);font-size:.68rem;font-weight:600;font-family:var(--font);cursor:pointer;transition:all .15s;flex-shrink:0;margin-left:6px"
+          style="display:flex;align-items:center;gap:5px;padding:4px 9px;border-radius:var(--radius-sm);border:1.5px solid var(--border);background:transparent;color:var(--muted);font-size:.72rem;font-weight:600;font-family:var(--font);cursor:pointer;transition:all .15s;flex-shrink:0;margin-left:6px"
           onmouseenter="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'"
           onmouseleave="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">
           <svg id="ico-refresh-catalogue" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
@@ -437,20 +437,20 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
     <div class="value" id="ca-total-display">0,00 €</div>
   </div>
   <div class="card" style="border-radius:0 0 var(--radius) var(--radius);border-top:none;margin-bottom:12px;padding:14px">
-    <div style="font-size:.68rem;color:var(--muted);margin-bottom:10px">Pré-remplis depuis vos ventes — modifiables si besoin</div>
+    <div style="font-size:.72rem;color:var(--muted);margin-bottom:10px">Pré-remplis depuis vos ventes — modifiables si besoin</div>
     <div class="montants-grid">
       <div class="montant-card">
-        <span class="emoji"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent3)" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+        <span class="emoji"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
         <label>Carte bancaire</label>
         <input type="number" id="m-cb" min="0" step="0.01" placeholder="0,00" oninput="recalcTotalCA()">
       </div>
       <div class="montant-card">
-        <span class="emoji"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
+        <span class="emoji"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18.5 5.5A7.5 7.5 0 1 0 18.5 18.5"/><line x1="3" y1="10" x2="14" y2="10"/><line x1="3" y1="14" x2="13" y2="14"/></svg></span>
         <label>Espèces</label>
         <input type="number" id="m-esp" min="0" step="0.01" placeholder="0,00" oninput="recalcTotalCA()">
       </div>
       <div class="montant-card autre">
-        <div class="left"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="1.8"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></div>
+        <div class="left"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></div>
         <div class="right">
           <label>Autres (chèques, bons…)</label>
           <input type="number" id="m-autre" min="0" step="0.01" placeholder="0,00" oninput="recalcTotalCA()">
@@ -469,14 +469,14 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
       <span style="font-size:.7rem;color:var(--muted);font-weight:400">Optionnel</span>
     </h3>
     <div id="horaire-plage-1">
-      <div style="font-size:.7rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Plage 1</div>
+      <div style="font-size:.8rem;color:var(--text2);font-weight:600;margin-bottom:8px">Plage 1</div>
       <div class="row2f">
         <div class="field" style="margin-bottom:0"><label>Début</label><input type="time" id="h1-debut" step="900" oninput="recalcHeures()" style="background:var(--surface);border:1.5px solid var(--border);color:var(--text);border-radius:var(--radius-sm);padding:11px 13px;font-size:.9rem;font-family:var(--font);width:100%;outline:none"></div>
         <div class="field" style="margin-bottom:0"><label>Fin</label><input type="time" id="h1-fin" step="900" oninput="recalcHeures()" style="background:var(--surface);border:1.5px solid var(--border);color:var(--text);border-radius:var(--radius-sm);padding:11px 13px;font-size:.9rem;font-family:var(--font);width:100%;outline:none"></div>
       </div>
     </div>
     <div id="horaire-plage-2" style="display:none;margin-top:10px">
-      <div style="font-size:.7rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Plage 2 (après pause)</div>
+      <div style="font-size:.8rem;color:var(--text2);font-weight:600;margin-bottom:8px">Plage 2 (après pause)</div>
       <div class="row2f">
         <div class="field" style="margin-bottom:0"><label>Début</label><input type="time" id="h2-debut" step="900" oninput="recalcHeures()" style="background:var(--surface);border:1.5px solid var(--border);color:var(--text);border-radius:var(--radius-sm);padding:11px 13px;font-size:.9rem;font-family:var(--font);width:100%;outline:none"></div>
         <div class="field" style="margin-bottom:0"><label>Fin</label><input type="time" id="h2-fin" step="900" oninput="recalcHeures()" style="background:var(--surface);border:1.5px solid var(--border);color:var(--text);border-radius:var(--radius-sm);padding:11px 13px;font-size:.9rem;font-family:var(--font);width:100%;outline:none"></div>
@@ -522,7 +522,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
   </div>
 
   <!-- Filtres communs -->
-  <div class="card" id="histo-filtres" style="padding:14px;margin-bottom:12px">
+  <div class="card carte-filtres" id="histo-filtres" style="padding:14px;margin-bottom:12px">
     <div class="chart-title">Filtres</div>
     <div class="periode-rapide" data-ecran="histo">
       <button type="button" class="pill" data-p="semaine" onclick="periodeRapide('semaine','histo')">Cette semaine</button>
@@ -566,7 +566,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
       </button>
       <button class="btn btn-secondary" style="flex:1;justify-content:center;gap:6px" onclick="exporterHistorique()">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Export PDF
+        Exporter PDF
       </button>
     </div>
     <div class="section-title">Saisies CA</div>
@@ -627,7 +627,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
 </div>
 <!-- ══════════════════════ ÉCRAN TDB MANAGER ══════════════════════ -->
 <div class="screen" id="screen-tdb">
-  <div class="card" style="padding:14px;margin-bottom:12px">
+  <div class="card carte-filtres" style="padding:14px;margin-bottom:12px">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
       <div class="chart-title" style="margin:0">Filtres</div>
       <button class="info-btn" onclick="showTooltip('tdb')">i</button>
@@ -674,10 +674,10 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px">
         <div class="chart-title" style="margin:0">Évolution du CA</div>
         <div style="display:flex;gap:4px">
-          <button id="evo-btn-jour" onclick="setEvoMode('jour')" class="pill active" style="font-size:.62rem;padding:3px 9px">Jour</button>
-          <button id="evo-btn-semaine" onclick="setEvoMode('semaine')" class="pill" style="font-size:.62rem;padding:3px 9px">Semaine</button>
-          <button id="evo-btn-mois" onclick="setEvoMode('mois')" class="pill" style="font-size:.62rem;padding:3px 9px">Mois</button>
-          <button id="evo-btn-annee" onclick="setEvoMode('annee')" class="pill" style="font-size:.62rem;padding:3px 9px">Année</button>
+          <button id="evo-btn-jour" onclick="setEvoMode('jour')" class="pill active" style="font-size:.72rem;padding:3px 9px">Jour</button>
+          <button id="evo-btn-semaine" onclick="setEvoMode('semaine')" class="pill" style="font-size:.72rem;padding:3px 9px">Semaine</button>
+          <button id="evo-btn-mois" onclick="setEvoMode('mois')" class="pill" style="font-size:.72rem;padding:3px 9px">Mois</button>
+          <button id="evo-btn-annee" onclick="setEvoMode('annee')" class="pill" style="font-size:.72rem;padding:3px 9px">Année</button>
         </div>
       </div>
       <div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><div style="position:relative;height:200px;min-width:300px"><canvas id="tdb-chart-evolution"></canvas></div></div>
@@ -689,8 +689,8 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
     </div>
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <button class="btn btn-secondary" style="flex:1;justify-content:center" onclick="chargerTdb()">Actualiser</button>
-      <button class="btn btn-secondary" style="flex:1;justify-content:center" onclick="exporterTdb()">PDF</button>
-      <button class="btn btn-secondary" style="flex:1;justify-content:center" onclick="exporterGestionExcel()">Excel</button>
+      <button class="btn btn-secondary" style="flex:1;justify-content:center" onclick="exporterTdb()">Exporter PDF</button>
+      <button class="btn btn-secondary" style="flex:1;justify-content:center" onclick="exporterGestionExcel()">Exporter Excel</button>
     </div>
     <div class="section-title">Entrées CA</div>
     <div class="table-wrap">
@@ -775,7 +775,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         Excel
       </button>
-      <button class="btn btn-secondary" style="flex:1;justify-content:center;gap:7px" onclick="exporterGestionPDF()">PDF</button>
+      <button class="btn btn-secondary" style="flex:1;justify-content:center;gap:7px" onclick="exporterGestionPDF()">Exporter PDF</button>
       <button class="btn btn-secondary" style="flex:1;justify-content:center;gap:7px" onclick="chargerGestion()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
         Actualiser
@@ -833,7 +833,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
       </button>
       <button class="btn btn-secondary" id="btn-export-rentab" style="flex:1;justify-content:center;gap:6px" onclick="exporterRentabiliteExcel()">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Export Excel
+        Exporter Excel
       </button>
     </div>
     <!-- Totaux -->
@@ -940,7 +940,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
 <div class="screen" id="screen-stock">
   <div class="card" style="padding:14px;margin-bottom:12px">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-      <div style="font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;display:flex;align-items:center;gap:6px">
+      <div class="titre-liste">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
         Stocks du magasin
       </div>
@@ -1110,7 +1110,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
 
   <div id="gestion-collabs">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <div style="font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em">Collaborateurs</div>
+      <div class="titre-liste">Collaborateurs</div>
       <div style="display:flex;gap:6px">
         <button class="btn btn-secondary" style="font-size:.72rem;padding:5px 10px" onclick="demanderPINManagerPourVoir()">PINs</button>
         <button class="btn btn-primary" style="font-size:.75rem;padding:6px 10px;gap:5px" onclick="ouvrirFormulaireCollab()">
@@ -1124,7 +1124,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
 
   <div id="gestion-produits" style="display:none">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <div style="font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em">Produits</div>
+      <div class="titre-liste">Produits</div>
       <button class="btn btn-primary" style="font-size:.75rem;padding:6px 10px;gap:5px" onclick="ouvrirFormulaireProduit()">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         Ajouter
@@ -1154,7 +1154,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
 
   <div id="gestion-magasins" style="display:none">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <div style="font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em">Magasins</div>
+      <div class="titre-liste">Magasins</div>
       <button class="btn btn-primary" style="font-size:.75rem;padding:6px 10px;gap:5px" onclick="ouvrirFormulaireMagasin()">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         Ajouter
@@ -1165,7 +1165,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
 
   <div id="gestion-notifs" style="display:none">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <div style="font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em">Notifications automatiques</div>
+      <div class="titre-liste">Notifications automatiques</div>
       <button class="btn btn-primary" style="font-size:.75rem;padding:6px 10px;gap:5px" onclick="ouvrirFormulaireNotif()">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         Ajouter
@@ -1177,7 +1177,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
 
   <div id="gestion-stocks" style="display:none">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <div style="font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em" id="stocks-gestion-titre">Stocks en direct — Tous magasins</div>
+      <div class="titre-liste" id="stocks-gestion-titre">Stocks en direct — Tous magasins</div>
       <button onclick="chargerStocksGestion()" style="background:none;border:none;color:var(--accent);cursor:pointer">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
       </button>
@@ -1205,7 +1205,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
 
   <div id="gestion-suivi" style="display:none">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <div style="font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em">Suivi collaborateurs</div>
+      <div class="titre-liste">Suivi collaborateurs</div>
       <button onclick="chargerSuiviGestion()" style="background:none;border:none;color:var(--accent);cursor:pointer">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
       </button>
@@ -1245,7 +1245,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
       Mon compte
     </h3>
     <div style="display:flex;align-items:center;gap:14px;padding:4px 0">
-      <div id="cfg-avatar" style="width:50px;height:50px;border-radius:50%;background:var(--accent-dim);border:2px solid rgba(91,143,249,.3);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.2rem;flex-shrink:0">?</div>
+      <div id="cfg-avatar" style="width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.2rem;flex-shrink:0">?</div>
       <div>
         <div id="cfg-nom" style="font-weight:700;font-size:1rem;letter-spacing:-.02em">—</div>
         <div id="cfg-matricule" style="font-size:.76rem;color:var(--muted);font-family:var(--font-num);margin-top:1px">—</div>
@@ -1284,7 +1284,7 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
     Se déconnecter
   </button>
 
-  <div style="text-align:center;margin-top:20px;font-size:.68rem">
+  <div style="text-align:center;margin-top:20px;font-size:.72rem">
     <a href="privacy.html" target="_blank" style="color:var(--muted);text-decoration:none;margin:0 8px">Politique de confidentialité</a>·
     <a href="terms.html" target="_blank" style="color:var(--muted);text-decoration:none;margin:0 8px">Conditions d'utilisation</a>
     <div class="pied-voltis">AllinOne est une application éditée par Voltis Solutions</div>
@@ -1307,7 +1307,7 @@ document.write('<script src="./app.js?v=' + APP_VERSION + '"><\/script>');
 <!-- ══════ MODALE PAIEMENT VENTE ══════ -->
 <div id="paiement-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:400;align-items:flex-end;justify-content:center;backdrop-filter:blur(8px)">
   <div style="background:var(--card);border-radius:20px 20px 0 0;padding:24px 20px;width:100%;max-width:480px;position:relative;border-top:1px solid var(--border)">
-    <div style="font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px">Mode de paiement</div>
+    <div style="font-size:.8rem;font-weight:600;color:var(--text2);margin-bottom:6px">Mode de paiement</div>
     <div id="pm-total-affiche" style="font-size:1.6rem;font-weight:800;color:var(--accent);margin-bottom:18px;font-family:var(--font-num);letter-spacing:-.02em">0,00 €</div>
 
     <div class="field">
@@ -1385,7 +1385,7 @@ document.write('<script src="./app.js?v=' + APP_VERSION + '"><\/script>');
     <button class="kbd-pill on" id="kbd-mode-num" onclick="kbdSetMode('num')">123</button>
     <button class="kbd-pill" id="kbd-mode-alpha" onclick="kbdSetMode('alpha')">ABC</button>
     <button class="kbd-pill" id="kbd-mode-acc" onclick="kbdToggleAccents()" style="display:none">éàç</button>
-    <span id="kbd-hint" style="flex:1;font-size:.66rem;color:var(--muted);text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></span>
+    <span id="kbd-hint" style="flex:1;font-size:.72rem;color:var(--muted);text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></span>
     <button class="kbd-pill" onclick="kbdFermer()" style="border:none;font-size:1rem;padding:2px 8px">▼</button>
   </div>
   <div id="kbd-accents" class="kbd-row" style="display:none"></div>

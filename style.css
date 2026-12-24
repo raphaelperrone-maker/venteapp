@@ -73,7 +73,6 @@ body.light-mode .montant-card{background:#f9fafb;border-color:var(--border)}
 body.light-mode .pill:not(.active){background:#f3f4f6;color:var(--text2);border-color:var(--border)}
 body.light-mode .btn-secondary{background:#f3f4f6;border-color:var(--border)}
 body.light-mode .chart-legend{color:var(--text2)}
-body.light-mode input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(0)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:var(--font);overflow-x:hidden}
 
@@ -999,3 +998,107 @@ td.mono,.stat-card .value{white-space:nowrap}
 .notes-actuelle{font-size:.65rem;font-weight:600;color:var(--success);border:1px solid currentColor;border-radius:999px;padding:1px 7px}
 .notes-version ul{margin:0;padding-left:18px}
 .notes-version li{margin:3px 0;overflow-wrap:anywhere}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   REPASSE V2.8 — sobriété, lisibilité, confort au doigt
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Thème : le navigateur suit (calendriers, listes, barres), le fond couvre toute la page ── */
+:root{color-scheme:dark;--muted:#8590a8}
+body.light-mode{color-scheme:light;--muted:#5b6780;--danger:#b91c1c}
+html:has(body.light-mode){background:#f4f5f7;color-scheme:light}
+body{min-height:100vh;min-height:100dvh}
+
+/* ── Une seule couleur d'accent ; le vert et le rouge gardent leur sens (hausse/baisse, marge) ── */
+.stat-card .value.green,td.text-accent,.table-wrap td.green{color:var(--text)}
+.total-box,body.light-mode .total-box,#ca-confirmation{background:var(--accent-dim);border:1px solid var(--border)}
+.total-box .label{text-transform:none;letter-spacing:0;font-size:.86rem;font-weight:600;color:var(--text2)}
+#login-screen{background:var(--bg)}
+.montant-card .emoji,.montant-card.autre .left{color:var(--muted)}
+.user-chip .uc-avatar,#cfg-avatar{background:var(--accent-dim);color:var(--accent);border:0}
+.user-chip .uc-avatar{font-size:.7rem}
+.btn-danger{background:#dc2626;border-color:#dc2626;color:#fff}
+body.light-mode .kbd-key.ok,body.light-mode .kbd-key.shift.on,body.light-mode .jour-toggle input:checked + .jour-toggle-label{color:#fff}
+.table-wrap,.gestion-table-wrap{background:var(--card)}
+.modal-qty-box,#kbd,.nav-dropdown{box-shadow:var(--shadow-lg)}
+
+/* ── Titres de section : casse normale, plus posés que des majuscules espacées ── */
+.card h3,.section-title,.produits-title,.dispo-form h4,.manager-zone h4,.pj-section h4,.vcol-header,.filtre-section-titre{
+  text-transform:none;letter-spacing:0;font-size:.86rem;font-weight:600;color:var(--text)}
+.stock-table th,.gestion-table-wrap th,.gestion-total-item .lbl,.ca-confirm-item .lbl{
+  text-transform:none;letter-spacing:0;font-size:.74rem;font-weight:600;color:var(--text2)}
+
+/* ── Aucun texte sous 11 px ── */
+.bnav-item,body.landscape-mode .bnav-item,.stock-badge,.log-ts,.version-lien,.pied-voltis,.notes-actuelle,
+.top10-rank,.top10-source,.filtre-btn .fcnt,.jour-toggle-name,.pj-thumb .pj-name,.scroll-hint{font-size:.7rem}
+.header-signature{font-size:.69rem;letter-spacing:0;text-transform:none}
+.top10-prix,.top10-stock,.top10-ventes,body.landscape-mode .top10-prix{font-size:.75rem}
+.top10-nom,body.landscape-mode .top10-nom{font-size:.84rem}
+.type-badge-btn,.kbd-pill,body.landscape-mode .kbd-pill{font-size:.76rem}
+
+/* ── Cibles tactiles confortables ── */
+.pill{min-height:40px}
+.planning-tab{min-height:44px}
+.hamburger{width:44px;height:44px;align-items:center;justify-content:center;flex-shrink:0}
+#theme-toggle-btn,#landscape-toggle-btn{width:36px;height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.remove-btn,.tooltip-close,.notif-close{min-width:44px;min-height:44px}
+.remove-btn{top:0;right:0}
+.tooltip-close{top:4px;right:4px}
+.info-btn{position:relative;background:transparent;color:var(--text2);border:1px solid var(--border-strong)}
+.info-btn::after{content:'';position:absolute;inset:-12px}
+.mqt-qty-btn{width:44px;height:44px}
+.btn-icone{width:44px;height:44px;min-height:0;padding:0;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text2);cursor:pointer}
+.btn-icone:hover{border-color:var(--border-strong);color:var(--text)}
+.btn-icone.danger{color:var(--danger)}
+
+/* ── Alignements ── */
+.row2f .field{min-width:0}
+.field input,.field select{min-width:0}
+.btn.manager-zone{padding:10px 18px;margin-bottom:0;background:var(--surface);border-radius:var(--radius-sm)}
+.stock-table td:nth-child(n+5){white-space:nowrap}
+
+/* ── Messages en haut : ils ne masquent plus le bouton principal ── */
+#toast{bottom:auto;top:calc(var(--header-total) + 10px);transform:translateX(-50%) translateY(-20px);opacity:0;visibility:hidden;
+  transition:transform .2s ease-out,opacity .2s,visibility .2s;z-index:9500;box-shadow:var(--shadow-md)}
+#toast.show{transform:translateX(-50%) translateY(0);opacity:1;visibility:visible}
+
+/* ── Planning sur téléphone : une ligne par jour, noms complets ── */
+@media (max-width:699px){
+  .planning-jours-grid{grid-template-columns:1fr;gap:0}
+  .jour-cell,.jour-cell.has-staff,.jour-cell.two-staff{flex-direction:row;align-items:center;gap:8px;min-height:38px;padding:7px 8px;
+    border:0;border-bottom:1px solid var(--border);border-radius:0;background:none}
+  .jour-cell:last-child{border-bottom:0}
+  .jour-cell.moi,.jour-cell.two-staff.moi{background:var(--accent-dim);border-radius:8px}
+  .jour-label{width:32px;font-size:.8rem;margin:0}
+  .jour-date{width:46px;font-size:.76rem;margin:0}
+  .jour-staff{flex:1;font-size:.84rem;text-align:left;display:flex;flex-wrap:wrap;gap:2px 14px}
+  .jour-staff span{padding:0}
+}
+
+/* ── Stocks sur téléphone : le statut reste visible sans défiler ── */
+@media (max-width:600px){
+  #stock-table :is(th,td):not([colspan]):is(:nth-child(2),:nth-child(3),:nth-child(5),:nth-child(7)){display:none}
+}
+
+/* ── Grand écran : largeur utile pour les analyses, resserrée pour la saisie ── */
+@media (min-width:1100px){
+  .screen{max-width:1160px}
+  #screen-ca,#screen-config,body:not(.landscape-mode) #screen-vente{max-width:760px}
+  body.landscape-mode .screen{max-width:none}
+}
+.titre-liste{font-size:.95rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:8px}
+
+/* ── Filtres sur une seule ligne quand la place le permet : les chiffres remontent ── */
+@media (min-width:900px){
+  .carte-filtres{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+  .carte-filtres > .chart-title,.carte-filtres > .periode-rapide,.carte-filtres > div:first-child{flex:1 0 100%;margin:0!important}
+  .carte-filtres > .row2f{display:contents}
+  .carte-filtres > .row2f > .field{flex:1 1 150px}
+  .carte-filtres > .btn-full{width:auto;margin:0;padding:10px 26px}
+}
+/* ── En-tête sur téléphone : le prénom s'efface, l'avatar suffit ── */
+@media (max-width:480px){
+  .user-chip{padding:4px;min-height:44px;min-width:44px;justify-content:center}
+  .user-chip .uc-avatar{width:32px;height:32px}
+  .user-chip .uc-name{display:none}
+}
