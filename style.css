@@ -609,7 +609,7 @@ body.landscape-mode .top10-prix{ font-size:.64rem }
 }
 .mqt-qty-btn:hover{border-color:var(--accent);background:var(--accent-dim);color:var(--accent)}
 .mqt-qty-input{
-  flex:1;text-align:center;font-size:1.6rem;font-weight:700;
+  flex:1;min-width:0;width:100%;text-align:center;font-size:1.6rem;font-weight:700;
   font-family:var(--font-num);
   background:var(--surface);border:1.5px solid var(--border);
   color:var(--text);border-radius:var(--radius-sm);padding:8px;outline:none
@@ -1102,3 +1102,10 @@ body.light-mode .kbd-key.ok,body.light-mode .kbd-key.shift.on,body.light-mode .j
   .user-chip .uc-avatar{width:32px;height:32px}
   .user-chip .uc-name{display:none}
 }
+/* ── Ligne de vente : quantité, prix, promo — le prix garde toujours la place d'afficher « 129.90 » ── */
+.ligne-produit .row2.ligne-saisie{grid-template-columns:auto minmax(0,1fr) 72px}
+.ligne-saisie .field{min-width:0}
+.ligne-produit .ligne-saisie input[id^="pht-"],
+body.landscape-mode #vente-col-main .ligne-saisie .field input[id^="pht-"]{min-width:0;width:100%;padding-left:6px;padding-right:6px;text-align:center}
+body.landscape-mode #vente-col-main .ligne-produit .row2.ligne-saisie{grid-template-columns:1fr 1fr}
+body.landscape-mode #vente-col-main .ligne-saisie .field:first-child{grid-column:1/-1}
