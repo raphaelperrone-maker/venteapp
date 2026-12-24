@@ -247,6 +247,15 @@ const copie = x => JSON.parse(JSON.stringify(x));
   });
 
   check('aucune erreur JavaScript', b.erreurs.length === 0, b.erreurs);
+  await essai('TVA à 0 %', async () => {
+    const r = await page.evaluate(async () => {
+      const lire = sheetsGet;
+      sheetsGet = async (id, plage) => plage.startsWith('Produit') ? [['Livre exonéré', 'Epicerie', 'Unité', '0%', '10', '10', '1'], ['Sans taux', 'Epicerie', 'Unité', '', '10', '12', '1']] : lire(id, plage);
+      await chargerCatalogue(); sheetsGet = lire;
+      return catalogue.map(p => p.tva);
+    });
+    check('Un produit à 0 % de TVA reste à 0 %, un taux vide vaut 20 %', JSON.stringify(r) === '[0,0.2]', r);
+  });
   await b.fermer();
 
   // ── Thème clair, page hors ligne ──

@@ -763,17 +763,17 @@ document.write('<link rel="stylesheet" href="./style.css?v=' + APP_VERSION + '">
 
     <!-- Barre totaux dynamique -->
     <div class="gestion-totaux-bar" id="gestion-totaux-bar">
-      <div class="gestion-total-item"><span class="lbl">Total TTC</span><span class="val green" id="gest-tot-ttc">—</span></div>
+      <div class="gestion-total-item"><span class="lbl">Total TTC</span><span class="val" id="gest-tot-ttc">—</span></div>
       <div class="gestion-total-item"><span class="lbl">Total HT</span><span class="val" id="gest-tot-ht">—</span></div>
       <div class="gestion-total-item"><span class="lbl">Nb lignes</span><span class="val" id="gest-tot-lignes">—</span></div>
-      <div class="gestion-total-item" id="gest-tot-heures-wrap" style="display:none"><span class="lbl">Total heures</span><span class="val amber" id="gest-tot-heures">—</span></div>
+      <div class="gestion-total-item" id="gest-tot-heures-wrap" style="display:none"><span class="lbl">Total heures</span><span class="val" id="gest-tot-heures">—</span></div>
     </div>
 
     <!-- Boutons action -->
-    <div style="display:flex;gap:8px;margin-bottom:10px">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
       <button class="btn btn-primary" style="flex:1;justify-content:center;gap:7px" onclick="exporterGestionExcel()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Excel
+        Exporter Excel
       </button>
       <button class="btn btn-secondary" style="flex:1;justify-content:center;gap:7px" onclick="exporterGestionPDF()">Exporter PDF</button>
       <button class="btn btn-secondary" style="flex:1;justify-content:center;gap:7px" onclick="chargerGestion()">

@@ -467,14 +467,12 @@ function ouvrirApp() {
   const initiales = ((u.prenom[0]||'')+(u.nom[0]||'')).toUpperCase();
   document.getElementById('header-avatar').textContent = initiales;
   document.getElementById('header-name').textContent = u.isAdmin ? 'Admin' : u.prenom;
-  const chip = document.querySelector('.user-chip .uc-avatar');
-  if (chip) chip.style.background = u.isAdmin ? 'var(--accent2)' : 'var(--accent)';
   // Remplir la page config
   const cfgAvatar = document.getElementById('cfg-avatar');
   const cfgNom = document.getElementById('cfg-nom');
   const cfgMat = document.getElementById('cfg-matricule');
   const cfgRole = document.getElementById('cfg-role');
-  if (cfgAvatar) { cfgAvatar.textContent = initiales; cfgAvatar.style.background = u.isAdmin ? 'var(--accent2)' : 'var(--accent)'; }
+  if (cfgAvatar) cfgAvatar.textContent = initiales;
   if (cfgNom) cfgNom.textContent = u.nomComplet || (u.prenom+' '+u.nom);
   if (cfgMat) cfgMat.textContent = u.matricule;
   if (cfgRole) { cfgRole.textContent = u.isAdmin ? 'Administrateur' : u.isManager ? 'Manager' : 'Collaborateur'; cfgRole.style.color = u.isAdmin ? 'var(--accent2)' : u.isManager ? 'var(--accent3)' : 'var(--accent)'; }
@@ -1075,7 +1073,7 @@ const TOOLTIPS = {
 
 function showTooltip(key) {
   const t = TOOLTIPS[key] || TOOLTIPS['ca'];
-  document.getElementById('tooltip-titre').textContent = 'ℹ️ ' + t.titre;
+  document.getElementById('tooltip-titre').textContent = t.titre;
   document.getElementById('tooltip-texte').textContent = t.texte;
   document.getElementById('tooltip-overlay').classList.add('show');
 }
@@ -1541,7 +1539,7 @@ async function _editerPlanningExistant(tab) {
 
     // 4. Afficher l'éditeur avec les bonnes dates
     await afficherEditeur(grille, magasins, tab);
-    showToast('✅ Prêt à modifier','success');
+    masquerAttente();
 
   } catch(e) { showToast('❌ '+e.message,'error'); console.error(e); }
 }
@@ -1594,12 +1592,12 @@ async function afficherEditeur(grille, magasins, tab='next') {
           // Personne publiée mais retirée de la liste : proposée quand même, sinon la case semblait vide
           const nomsPour = match => match && !allNoms.some(n => normNom(n)===normNom(match)) ? [...allNoms, match] : allNoms;
           return `<div>
-            <div style="font-size:.58rem;color:var(--muted);text-align:center;margin-bottom:3px">${JOURS_COURT[i]}<br><span style="font-family:var(--font-num)">${formatDateCourt(dates[i])}</span></div>
-            <select onchange="updatePlanningEdit(${JSON.stringify(mag).replace(/"/g,'&quot;')},${i},this.value,0)" style="width:100%;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:2px;font-size:.58rem;margin-bottom:2px;outline:none">
+            <div style="font-size:.72rem;color:var(--muted);text-align:center;margin-bottom:3px">${JOURS_COURT[i]}<br><span style="font-family:var(--font-num)">${formatDateCourt(dates[i])}</span></div>
+            <select onchange="updatePlanningEdit(${JSON.stringify(mag).replace(/"/g,'&quot;')},${i},this.value,0)" style="width:100%;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:2px;font-size:.72rem;margin-bottom:2px;outline:none">
               <option value="">—</option>
               ${nomsPour(match1).map(n=>mkOpt(n,match1)).join('')}
             </select>
-            <select onchange="updatePlanningEdit(${JSON.stringify(mag).replace(/"/g,'&quot;')},${i},this.value,1)" style="width:100%;background:var(--card);border:1px solid var(--border);color:var(--accent2);border-radius:5px;padding:2px;font-size:.58rem;outline:none">
+            <select onchange="updatePlanningEdit(${JSON.stringify(mag).replace(/"/g,'&quot;')},${i},this.value,1)" style="width:100%;background:var(--card);border:1px solid var(--border);color:var(--accent2);border-radius:5px;padding:2px;font-size:.72rem;outline:none">
               <option value="">—</option>
               ${nomsPour(match2).map(n=>mkOpt(n,match2)).join('')}
             </select>
@@ -1877,7 +1875,6 @@ function demanderToken(cb) { cb(); }
 async function chargerCatalogue() {
   const sheetId=getConfig('cfg-db-id');
   if (!sheetId) { showToast('⚠️ ID catalogue requis','error'); return; }
-  showToast('⏳ Chargement du catalogue…');
   try {
     const rows = await sheetsGet(sheetId, 'Produit (à mettre à jour)!A2:K2000');
     catalogue = rows.filter(r=>r[0]).map(r=>{
@@ -1901,7 +1898,6 @@ async function chargerCatalogue() {
         rentabiliteHT: parseFR(r[10])||0,  // K — marge brute HT auto-calculée
       };
     });
-    showToast(`✅ ${catalogue.length} produits chargés`,'success');
     mettreAJourSelects();
     buildChipsRapides();
     buildTop10Produits();
@@ -2118,13 +2114,13 @@ async function chargerRentabilite() {
     window._rentabData = data; // exposé pour l'export Excel
     tbody.innerHTML = data.length ? data.map(d => `
       <tr>
-        <td style="font-weight:600;font-size:.78rem">${esc(d.mag)}${d.coutsConnus ? `<br><span style="font-size:.62rem;color:var(--muted);font-weight:400">TVA ${d.tvaMoy > 0 ? pctTxt(d.tvaMoy) : 'non renseignée'} · produits ${pctTxt(d.pctProd)}</span>` : ''}</td>
+        <td style="font-weight:600;font-size:.78rem">${esc(d.mag)}${d.coutsConnus ? `<br><span style="font-size:.72rem;color:var(--muted);font-weight:400">TVA ${d.tvaMoy > 0 ? pctTxt(d.tvaMoy) : 'non renseignée'} · produits ${pctTxt(d.pctProd)}</span>` : ''}</td>
         <td class="mono text-right" style="color:var(--muted)">${fmtE(d.ca)}</td>
         <td class="mono text-right" style="font-weight:700">${fmtE(d.caHT)}</td>
         <td class="mono text-right" style="color:var(--muted)">${d.coutProduits > 0 ? fmtE(d.coutProduits) : '—'}</td>
         <td class="mono text-right" style="color:var(--muted)">${fmtE(d.coutsFixe)}</td>
         <td class="mono text-right" style="color:var(--muted)">${d.coutsPonct>0?fmtE(d.coutsPonct):'—'}</td>
-        <td class="mono text-right" title="${d.heuresMag.toLocaleString('fr-FR',FR1)} h travaillées">${fmtE(d.salaires)}<br><span style="font-size:.62rem;color:var(--muted)">${d.heuresMag.toLocaleString('fr-FR',FR1)} h</span></td>
+        <td class="mono text-right" title="${d.heuresMag.toLocaleString('fr-FR',FR1)} h travaillées">${fmtE(d.salaires)}<br><span style="font-size:.72rem;color:var(--muted)">${d.heuresMag.toLocaleString('fr-FR',FR1)} h</span></td>
         <td class="mono text-right" style="font-weight:700">${fmtE(d.couts)}</td>
         <td class="mono text-right" style="color:${couleur(d.marge)};font-weight:700">${fmtE(d.marge)}</td>
         <td class="mono text-right" style="color:${d.coutsConnus?couleur(d.pct):'var(--muted)'};font-weight:${d.coutsConnus?700:400}">${d.coutsConnus?fmtP(d.pct):'Coûts non renseignés'}</td>
@@ -2133,14 +2129,14 @@ async function chargerRentabilite() {
 
     // ── Graphique ──
     if (data.length) {
-      const marge = CHART_COLORS[1], perte = CHART_COLORS[4];
+      const marge = '#2fb872', perte = '#f43f5e';
       creerChart('chart-rentabilite', 'bar',
         data.map(d => d.mag.length > 16 ? d.mag.slice(0,16)+'…' : d.mag),
         [
           { label:'CA HT',          data:data.map(d => d.caHT),      backgroundColor:CHART_COLORS[0] },
-          { label:'Coût produits',  data:data.map(d => d.coutProduits), backgroundColor:CHART_COLORS[9] },
+          { label:'Coût produits',  data:data.map(d => d.coutProduits), backgroundColor:CHART_COLORS[1] },
           { label:'Coûts fixes et ponctuels', data:data.map(d => d.coutsFixe + d.coutsPonct), backgroundColor:CHART_COLORS[2] },
-          { label:'Salaires réels', data:data.map(d => d.salaires),  backgroundColor:CHART_COLORS[7] },
+          { label:'Salaires réels', data:data.map(d => d.salaires),  backgroundColor:CHART_COLORS[4] },
           { label:'Marge',          data:data.map(d => d.marge),     backgroundColor:data.map(d => d.marge >= 0 ? marge : perte) }
         ],
         { legend:true, extra:{ plugins:{ legend:{ position:'top', align:'end' } } } }
@@ -2149,7 +2145,7 @@ async function chargerRentabilite() {
 
     const nbSansTaux = cles.filter(k => heuresParMag[k]?.heures > 0 && !(heuresParMag[k]?.coutSal > 0)).length;
     if (nbSansTaux > 0) showToast(`⚠️ ${nbSansTaux} magasin(s) ont des heures sans taux horaire défini`, 'info');
-    else showToast('✅ Rentabilité calculée','success');
+    else masquerAttente();
   } catch(e) {
     tbody.innerHTML = `<tr><td colspan="7" style="color:var(--danger);text-align:center;padding:20px">${esc(e.message)}</td></tr>`;
     console.error('chargerRentabilite:', e);
@@ -2510,7 +2506,7 @@ async function chargerGestion() {
       gestionHeuresData = gestionHeuresData.filter(h => peutVoirMagasin(h.magasin));
     }
 
-    showToast('✅ Données chargées','success');
+    masquerAttente();
     renderGestion(du, au, mag, emp);
     await logAction('system', 'Export comptable consulté', `Période: ${du}→${au} | Magasin: ${mag||'Tous'}`);
     return true;
@@ -2570,7 +2566,7 @@ function renderGestion(du, au, mag, emp) {
     } else {
       tbodyV.innerHTML = ventes.map(r => `
         <tr>
-          <td class="mono" style="font-size:.65rem;color:var(--muted)">${esc(r.ticket)}</td>
+          <td class="mono" style="font-size:.72rem;color:var(--muted)">${esc(r.ticket)}</td>
           <td>${esc(r.date)}</td>
           <td>${esc(r.collab)}</td>
           <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis">${esc(r.magasin)}</td>
@@ -3489,7 +3485,7 @@ function buildProduitOptions() {
     const qte = ligneStock ? parseFR(ligneStock[6]) : null;
     const hasStock = qte !== null && qte > 0;
     const label = esc(p.nom) + (p.categorie ? ` [${esc(p.categorie)}]` : '') + ` — ${p.prixTTC?p.prixTTC.toLocaleString('fr-FR',FR2)+' € TTC':'—'}` + (qte!==null?` (stock: ${qte})`:'');
-    const opt = `<option value="${esc(p.nom)}" ${hasStock?'':'style="color:#4a5068"'}>${label}</option>`;
+    const opt = `<option value="${esc(p.nom)}" ${hasStock?'':'style="color:var(--muted)"'}>${label}</option>`;
     if (hasStock) enStock.push(opt);
     else horsStock.push(opt);
   });
@@ -3636,7 +3632,7 @@ function filtrerProduits(id, query) {
     const ls = stocksData.find(r => normNom(r[0]||'')===normNom(p.nom) && normNom(r[1]||'')===normNom(magasin));
     const qte = ls ? parseFR(ls[6]) : null;
     const hasStock = qte !== null && qte > 0;
-    const opt = `<option value="${esc(p.nom)}" ${hasStock?'':'style="color:#4a5068"'}>${esc(p.nom)} — ${p.prixTTC?p.prixTTC.toLocaleString('fr-FR',FR2)+' €':'—'}${qte!==null?' ('+qte+')':''}</option>`;
+    const opt = `<option value="${esc(p.nom)}" ${hasStock?'':'style="color:var(--muted)"'}>${esc(p.nom)} — ${p.prixTTC?p.prixTTC.toLocaleString('fr-FR',FR2)+' €':'—'}${qte!==null?' ('+qte+')':''}</option>`;
     if (hasStock) enStock.push(opt);
     else horsStock.push(opt);
   });
@@ -3761,7 +3757,7 @@ function produitChange(id) {
 function calculerLigne(id) {
   const qty  = parseFloat(document.getElementById(`qty-${id}`)?.value)||0;
   const pttc = parseFloat(document.getElementById(`pht-${id}`)?.value)||0; // prix TTC après promo
-  const tva  = parseFloat(document.getElementById(`tva-${id}`)?.value)||0.2;
+  const tva  = parseFloat(document.getElementById(`tva-${id}`)?.value ?? 0.2);
   const promoEl = document.getElementById(`promo-${id}`);
   const promo = Math.max(0, Math.min(100, parseFloat(promoEl?.value)||0));
   // Prix TTC original (avant promo) — stocké dans data-original ou déduit si promo=0
@@ -3789,7 +3785,7 @@ function recalcVente() {
     if (!document.getElementById(`sel-${l.id}`)?.value) return;   // sans produit, la ligne ne sera pas vendue
     const qty  = parseFloat(document.getElementById(`qty-${l.id}`)?.value)||0;
     const pttc = parseFloat(document.getElementById(`pht-${l.id}`)?.value)||0; // TTC
-    const t    = parseFloat(document.getElementById(`tva-${l.id}`)?.value)||0.2;
+    const t    = parseFloat(document.getElementById(`tva-${l.id}`)?.value ?? 0.2);
     const pht  = pttc / (1 + t); // HT = TTC / (1+TVA)
     ht  += qty*pht;
     tva += qty*pht*t;
@@ -3817,7 +3813,7 @@ async function validerVente() {
     const nom = document.getElementById(`sel-${l.id}`)?.value || document.querySelector(`#ligne-${l.id} .select-produit`)?.value;
     const qty = parseFloat(document.getElementById(`qty-${l.id}`)?.value)||0;
     const pttc = parseFloat(document.getElementById(`pht-${l.id}`)?.value)||0; // champ TTC
-    const tvaRate = parseFloat(document.getElementById(`tva-${l.id}`)?.value)||0.2;
+    const tvaRate = parseFloat(document.getElementById(`tva-${l.id}`)?.value ?? 0.2);
     const pht = pttc / (1 + tvaRate); // HT calculé
     if (!nom && pttc > 0) { showToast('⚠️ Choisissez le produit de la ligne','error'); return; }
     if (!nom||qty<=0) continue;
@@ -4602,7 +4598,7 @@ function afficherCommandesFiltrees() {
       ${filtreCommandeActif === 'En cours' ? `
         <div style="display:flex;gap:6px;margin-top:10px">
           <button class="btn btn-secondary" style="flex:1;justify-content:center;font-size:.75rem" data-kbd-action="cmdModifier" data-valeur="${esc(mag)}">Modifier</button>
-          <button class="btn" style="flex:1;justify-content:center;font-size:.75rem;background:#7f1d1d33;border:1px solid var(--danger);color:var(--danger)" data-kbd-action="cmdRefuser" data-valeur="${esc(mag)}">Refuser</button>
+          <button class="btn" style="flex:1;justify-content:center;font-size:.75rem;background:var(--danger-dim);border:1px solid var(--danger);color:var(--danger)" data-kbd-action="cmdRefuser" data-valeur="${esc(mag)}">Refuser</button>
           <button class="btn btn-primary" style="flex:1;justify-content:center;font-size:.75rem" data-kbd-action="cmdValider" data-valeur="${esc(mag)}">Valider</button>
         </div>
       ` : ''}
@@ -4741,7 +4737,7 @@ async function chargerCollabsGestion() {
           </div>` : ''}
           <div style="font-size:.7rem;color:${normNom(r[18]||'OUI')==='oui'?'var(--success)':'var(--danger)'}">Compte ${normNom(r[18]||'OUI')==='oui'?'actif':'désactivé'}</div>
         </div>
-        <button class="btn btn-secondary" style="font-size:.72rem;padding:5px 8px;flex-shrink:0;margin-left:8px" onclick="ouvrirFormulaireCollab(${r._sheetRow})">${ic('modifier')}</button>
+        <button class="btn-icone" aria-label="Modifier" title="Modifier" onclick="ouvrirFormulaireCollab(${r._sheetRow})">${ic('modifier')}</button>
       </div>
     `).join('') || '<p style="color:var(--muted);text-align:center;padding:20px">Aucun collaborateur</p>';
   } catch(e) { div.innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`; }
@@ -4790,7 +4786,7 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
   const paiement = normNom(d.paiement);
   document.getElementById('gestion-modal-titre').textContent = rowIdx ? 'Modifier le collaborateur' : 'Nouveau collaborateur';
   document.getElementById('gestion-modal-contenu').innerHTML = `
-    <div style="font-size:.72rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Identité</div>
+    <div style="font-size:.84rem;font-weight:600;color:var(--text);margin-bottom:8px">Identité</div>
     <div class="row2f">
       <div class="field"><label>Nom</label><input id="gf-nom" value="${esc(d.nom||'')}"></div>
       <div class="field"><label>Prénom</label><input id="gf-prenom" value="${esc(d.prenom||'')}"></div>
@@ -4806,7 +4802,7 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
       </div>
     </div>
 
-    <div style="font-size:.72rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;margin-top:4px">Adresse</div>
+    <div style="font-size:.84rem;font-weight:600;color:var(--text);margin-bottom:8px;margin-top:4px">Adresse</div>
     <div class="row2f">
       <div class="field"><label>Ville</label><input id="gf-ville" value="${esc(d.ville||'')}"></div>
       <div class="field"><label>Code postal</label><input id="gf-cp" value="${esc(d.cp||'')}"></div>
@@ -4821,7 +4817,7 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
       <div class="field"><label>Nom de rue</label><input id="gf-nomrue" value="${esc(d.nomRue||'')}"></div>
     </div>
 
-    <div style="font-size:.72rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;margin-top:4px">Accès & Rôle</div>
+    <div style="font-size:.84rem;font-weight:600;color:var(--text);margin-bottom:8px;margin-top:4px">Accès & Rôle</div>
     <div class="row2f">
       <div class="field"><label>Matricule ${rowIdx?'':'<span style="color:var(--muted);font-size:.7rem">(obligatoire)</span>'}</label>
         <input id="gf-matricule" value="${esc(d.matricule||'')}" ${d.matricule?'readonly style="opacity:.6"':''} oninput="this.value=this.value.toUpperCase()" placeholder="${d.matricule?'':'ex: PF020'}">
@@ -4845,7 +4841,7 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
       </div>
     </div>
 
-    <div style="font-size:.72rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;margin-top:4px">Magasin & Rémunération</div>
+    <div style="font-size:.84rem;font-weight:600;color:var(--text);margin-bottom:8px;margin-top:4px">Magasin & Rémunération</div>
     <div class="field"><label>Magasin principal</label>
       <select id="gf-magasin">
         <option value="">— Aucun —</option>
@@ -4867,13 +4863,13 @@ async function ouvrirFormulaireCollab(rowIdx=null) {
     <div class="row2f">
       <div class="field">
         <label style="display:flex;align-items:center;gap:5px">
-          Salaire horaire <span style="font-size:.62rem;font-family:var(--font-num);color:var(--accent3)">Col. T</span>
+          Salaire horaire
         </label>
         <input id="gf-salaire-horaire" type="number" step="0.01" min="0" value="${numPourInput(d.salaireHoraire, true)}" placeholder="ex: 12.50 €/h">
       </div>
       <div class="field">
         <label style="display:flex;align-items:center;gap:5px">
-          Salaire % CA <span style="font-size:.62rem;font-family:var(--font-num);color:var(--accent3)">Col. U</span>
+          Salaire % CA
         </label>
         <input id="gf-salaire-pct" type="number" step="0.1" min="0" max="100" value="${numPourInput(d.salaireCA, true)}" placeholder="ex: 3 %">
       </div>
@@ -5074,18 +5070,18 @@ function renderListeProduits() {
       <div style="min-width:0;flex:1">
         <div style="font-weight:600;font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:6px">
           ${esc((r[0]||'').trim())}
-          ${code ? `<span style="font-family:var(--font-num);font-size:.65rem;color:var(--muted);background:var(--card);padding:1px 5px;border-radius:4px">#${esc(code)}</span>` : ''}
+          ${code ? `<span style="font-family:var(--font-num);font-size:.72rem;color:var(--muted);background:var(--card);padding:1px 5px;border-radius:4px">#${esc(code)}</span>` : ''}
         </div>
         <div style="font-size:.72rem;color:var(--muted)">${esc((r[1]||'').trim())} — ${esc((r[2]||'').trim())} — TVA ${esc(r[3]||'')}${cat ? ` · <span style="color:var(--accent3)">${esc(cat)}</span>` : ''}</div>
-        <div style="display:flex;gap:10px;font-size:.72rem;margin-top:2px">
-          <span style="color:var(--accent)">Vente: ${esc(r[5]||'—')} € TTC</span>
+        <div class="prix-produit">
+          <span>Vente: ${esc(r[5]||'—')} € TTC</span>
           ${achat > 0 ? `<span style="color:var(--muted)">Achat: ${achat.toLocaleString('fr-FR',FR2)} € HT</span>` : ''}
           ${marge !== null ? `<span style="color:${marge>=0?'var(--success)':'var(--danger)'}">Marge: ${marge.toLocaleString('fr-FR',FR2)} € (${margeP.toLocaleString('fr-FR',FR0)} %)</span>` : ''}
         </div>
       </div>
       <div style="display:flex;gap:5px;flex-shrink:0">
-        <button class="btn btn-secondary" style="font-size:.72rem;padding:5px 8px" onclick="ouvrirFormulaireProduit(${rowIdx})">${ic('modifier')}</button>
-        <button style="background:var(--danger-dim);border:1px solid rgba(248,113,113,.3);color:var(--danger);border-radius:8px;padding:5px 8px;font-size:.72rem;cursor:pointer" data-kbd-action="prodSuppr" data-row="${rowIdx}" data-valeur="${esc(r[0]||'')}">${ic('supprimer')}</button>
+        <button class="btn-icone" aria-label="Modifier" title="Modifier" onclick="ouvrirFormulaireProduit(${rowIdx})">${ic('modifier')}</button>
+        <button class="btn-icone danger" aria-label="Supprimer" title="Supprimer" data-kbd-action="prodSuppr" data-row="${rowIdx}" data-valeur="${esc(r[0]||'')}">${ic('supprimer')}</button>
       </div>
     </div>`;
   }).join('') || '<p style="color:var(--muted);text-align:center;padding:20px">Aucun produit</p>';
@@ -5121,7 +5117,7 @@ async function ouvrirFormulaireProduit(rowIdx=null) {
     <div class="field"><label>Nom du produit</label>
       <input id="gf-nom" value="${esc(r[0]||'')}" placeholder="ex: Nougat lavande">
     </div>
-    <div class="field"><label>Type de produit <span style="font-size:.65rem;color:var(--muted);font-weight:400">— existant ou nouveau</span></label>
+    <div class="field"><label>Type de produit <span style="font-size:.72rem;color:var(--muted);font-weight:400">— existant ou nouveau</span></label>
       <input id="gf-type" value="${esc((r[1]||'').trim())}" placeholder="ex: Fromage, Nougat, Huile…"
         list="types-produit-list" autocomplete="off">
       <datalist id="types-produit-list">
@@ -5152,8 +5148,7 @@ async function ouvrirFormulaireProduit(rowIdx=null) {
     </div>
     <div class="field" style="margin-bottom:0">
       <label style="display:flex;align-items:center;gap:6px">
-        Catégorie <span style="font-size:.65rem;color:var(--muted);font-weight:400">— existante ou nouvelle</span>
-        <span style="font-size:.65rem;font-weight:600;padding:1px 7px;border-radius:999px;background:rgba(129,140,248,.15);color:var(--accent3)">Col. H</span>
+        Catégorie <span style="font-size:.72rem;color:var(--muted);font-weight:400">— existante ou nouvelle</span>
       </label>
       <input id="gf-categorie" value="${esc((r[7]||'').trim())}"
         placeholder="ex: Fromage de chèvre, AOP, Bio…"
@@ -5165,7 +5160,6 @@ async function ouvrirFormulaireProduit(rowIdx=null) {
     <div class="field" style="margin-top:8px">
       <label style="display:flex;align-items:center;gap:6px">
         Code produit
-        <span style="font-size:.65rem;font-weight:600;padding:1px 7px;border-radius:999px;background:rgba(100,116,139,.2);color:var(--text2)">Col. I</span>
       </label>
       <input id="gf-code-produit" value="${esc((r[8]||'').trim())}"
         placeholder="ex: 1, 42, NC001… (utilisé pour saisie rapide)"
@@ -5174,7 +5168,6 @@ async function ouvrirFormulaireProduit(rowIdx=null) {
     <div class="field" style="margin-bottom:0">
       <label style="display:flex;align-items:center;gap:6px">
         Prix d'achat HT (€)
-        <span style="font-size:.65rem;font-weight:600;padding:1px 7px;border-radius:999px;background:rgba(245,158,11,.15);color:var(--accent2)">Col. J</span>
       </label>
       <input id="gf-prix-achat" type="number" step="0.01" min="0"
         value="${parseFR(r[9] !== undefined ? r[9] : '') > 0 ? parseFR(r[9]).toFixed(2) : ''}"
@@ -5208,7 +5201,7 @@ async function chargerMagasinsGestion() {
           <div style="font-size:.72rem;color:var(--muted)">${esc((r[1]||'').trim())} — ${esc((r[2]||'').trim())} — ${esc((r[3]||'').trim())}</div>
           <div style="font-size:.7rem;color:var(--muted);font-family:var(--font-num)">${esc((r[4]||'').trim())}</div>
         </div>
-        <button class="btn btn-secondary" style="font-size:.72rem;padding:5px 8px" onclick="ouvrirFormulaireMagasin(${r._sheetRow})">${ic('modifier')}</button>
+        <button class="btn-icone" aria-label="Modifier" title="Modifier" onclick="ouvrirFormulaireMagasin(${r._sheetRow})">${ic('modifier')}</button>
       </div>
     `).join('') || '<p style="color:var(--muted);text-align:center;padding:20px">Aucun magasin</p>';
   } catch(e) { div.innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`; }
@@ -5526,7 +5519,7 @@ async function ouvrirModifSuivi(rowIdx) {
       <input id="suivi-edit-horaires" value="${esc(horaires)}" placeholder="ex: 09:00-17:00">
     </div>
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px">
-      <div style="font-size:.72rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px">Répartition CA</div>
+      <div style="font-size:.84rem;font-weight:700;color:var(--text);margin-bottom:10px">Répartition CA</div>
       <div class="row2f" style="margin-bottom:8px">
         <div class="field" style="margin-bottom:0">
           <label>CB (€)</label>
@@ -5816,7 +5809,7 @@ async function chargerNotifsGestion() {
             </div>
             <div style="font-size:.7rem;color:${actif?'var(--success)':'var(--danger)'};margin-top:2px">${actif?'Active':'Désactivée'}</div>
           </div>
-          <button class="btn btn-secondary" style="font-size:.72rem;padding:5px 8px;flex-shrink:0" onclick="ouvrirFormulaireNotif(${r._sheetRow})">${ic('modifier')}</button>
+          <button class="btn-icone" aria-label="Modifier" title="Modifier" onclick="ouvrirFormulaireNotif(${r._sheetRow})">${ic('modifier')}</button>
         </div>`;
     }).join('');
   } catch(e) { div.innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`; }
@@ -5955,13 +5948,13 @@ function afficherStocksGestion() {
 
   tbody.innerHTML = filtres.map(r => {
     const statut = (r[11]||'').trim();
-    const couleur = statut.includes('Rupture') ? 'var(--danger)' : statut.includes('Bas') ? 'var(--accent2)' : 'var(--accent)';
+    const classe = /rupture/i.test(statut) ? 'empty' : /bas|faible/i.test(statut) ? 'low' : 'ok';
     return `<tr>
       <td>${esc((r[0]||'').trim())}</td>
       <td style="font-size:.75rem;color:var(--muted)">${esc((r[1]||'').trim())}</td>
       <td style="font-size:.75rem;color:var(--muted)">${esc((r[2]||'').trim())}</td>
       <td style="text-align:center;font-weight:600">${esc(r[6]||'0')}</td>
-      <td style="text-align:center;color:${couleur};font-size:.8rem">${esc(sansEmoji(statut))||'—'}</td>
+      <td style="text-align:center">${statut ? `<span class="stock-badge ${classe}">${esc(sansEmoji(statut))}</span>` : '—'}</td>
     </tr>`;
   }).join('');
 }
@@ -6254,7 +6247,7 @@ async function chargerRecapJour() {
                 <span style="font-family:var(--font-num);color:var(--text2)">${p.ttc.toLocaleString('fr-FR',FR2)} €</span>
               </div>`
             ).join('')}
-            ${(t.cb||t.esp||t.autre) ? `<div style="display:flex;gap:8px;margin-top:5px;font-size:.68rem;color:var(--muted)">
+            ${(t.cb||t.esp||t.autre) ? `<div style="display:flex;gap:8px;margin-top:5px;font-size:.72rem;color:var(--muted)">
               ${t.cb    > 0 ? `<span>CB ${t.cb.toLocaleString('fr-FR',FR2)} €</span>` : ''}
               ${t.esp   > 0 ? `<span>Espèces ${t.esp.toLocaleString('fr-FR',FR2)} €</span>` : ''}
               ${t.autre > 0 ? `<span>Autres ${t.autre.toLocaleString('fr-FR',FR2)} €</span>` : ''}
@@ -6534,7 +6527,8 @@ function dzDrop(e,section){e.preventDefault();dzDragLeave(`${section}-drop-zone`
 // GRAPHIQUES — instances
 // ══════════════════════════════════════════════════════════════
 const charts = {};
-const CHART_COLORS = ['#4c7ef3','#2fb872','#f59e0b','#8b5cf6','#f43f5e','#06b6d4','#f97316','#64748b','#84cc16','#ec4899'];
+// Dégradé de bleus et de gris : le vert et le rouge sont réservés à la marge et aux évolutions
+const CHART_COLORS = ['#4c7ef3','#94b4fb','#64748b','#2f5bc4','#a3aec2','#0e7490','#7c8bd9','#475569','#67b3c7','#c3cad8'];
 
 function detruireChart(id) {
   if (charts[id]) { charts[id].destroy(); delete charts[id]; }
@@ -6926,7 +6920,7 @@ async function chargerVentesHisto() {
     _ventesHistoSheetRows = paires.map(p => p.row);
 
     renderVentesHisto();
-    showToast(`✅ ${_ventesHistoData.length} vente(s) chargée(s)`,'success');
+    masquerAttente();
   } catch(e) {
     list.innerHTML = `<div style="color:var(--danger);padding:20px;text-align:center">${esc(e.message)}</div>`;
   }
@@ -6967,20 +6961,20 @@ function renderVentesHisto() {
     const totTicket = t.lignes.reduce((s,l)=>s+l.ttc,0);
     const lignesHTML = t.lignes.map(l => {
       const i = l._idx;
-      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.04);gap:8px">
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);gap:8px">
         <div style="flex:1;min-width:0">
           <div style="font-size:.8rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.produit)}</div>
-          <div style="font-size:.68rem;color:var(--muted)">${esc(l.type)}${l.qte>0?' · '+esc(l.qte)+(normNom(l.type).includes('kilo')?' kg':' ×'):''}</div>
+          <div style="font-size:.72rem;color:var(--muted)">${esc(l.type)}${l.qte>0?' · '+esc(l.qte)+(normNom(l.type).includes('kilo')?' kg':' ×'):''}</div>
         </div>
         <div style="text-align:right;flex-shrink:0">
-          <div style="font-size:.78rem;font-weight:700;color:var(--success);font-family:var(--font-num)">${l.ttc.toLocaleString('fr-FR',FR2)} €</div>
-          <div style="font-size:.65rem;color:var(--muted)">HT: ${l.ht.toLocaleString('fr-FR',FR2)} €</div>
+          <div style="font-size:.78rem;font-weight:600;color:var(--text);font-family:var(--font-num)">${l.ttc.toLocaleString('fr-FR',FR2)} €</div>
+          <div style="font-size:.72rem;color:var(--muted)">HT: ${l.ht.toLocaleString('fr-FR',FR2)} €</div>
         </div>
         <div style="display:flex;gap:4px;flex-shrink:0">
           <button onclick="ouvrirModalVente(${i})" title="Modifier"
-            style="background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:4px 7px;font-size:.72rem;cursor:pointer;color:var(--text)">${ic('modifier')}</button>
+            class="btn-icone" aria-label="Modifier la ligne">${ic('modifier')}</button>
           ${estManager?`<button onclick="supprimerVente(${i})" title="Supprimer"
-            style="background:var(--danger-dim);border:1px solid rgba(248,113,113,.3);border-radius:6px;padding:4px 7px;font-size:.72rem;cursor:pointer;color:var(--danger)">${ic('supprimer')}</button>`:''}
+            class="btn-icone danger" aria-label="Supprimer la ligne">${ic('supprimer')}</button>`:''}
         </div>
       </div>`;
     }).join('');
@@ -6993,8 +6987,8 @@ function renderVentesHisto() {
           <div style="font-size:.72rem;color:var(--muted)">${esc(t.magasin)}</div>
         </div>
         <div style="text-align:right;flex-shrink:0">
-          <div style="font-weight:700;color:var(--success);font-size:.92rem;font-family:var(--font-num)">${totTicket.toLocaleString('fr-FR',{minimumFractionDigits:2})} €</div>
-          <div style="font-size:.65rem;color:var(--muted)">${t.lignes.length} produit${t.lignes.length>1?'s':''}</div>
+          <div style="font-weight:700;color:var(--text);font-size:.92rem;font-family:var(--font-num)">${totTicket.toLocaleString('fr-FR',{minimumFractionDigits:2})} €</div>
+          <div style="font-size:.72rem;color:var(--muted)">${t.lignes.length} produit${t.lignes.length>1?'s':''}</div>
         </div>
       </div>
       ${lignesHTML}
@@ -7045,7 +7039,7 @@ async function ouvrirModalVente(idx) {
       <div><span style="color:var(--muted)">HT : </span><strong class="mono" id="mv-ht-preview">${r.ht.toLocaleString('fr-FR',FR2)} €</strong></div>
       <div><span style="color:var(--muted)">TTC : </span><strong class="mono green" id="mv-ttc-preview">${r.ttc.toLocaleString('fr-FR',FR2)} €</strong></div>
     </div>
-    <div style="font-size:.62rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin:10px 0 6px">Paiement (optionnel)</div>
+    <div style="font-size:.84rem;font-weight:700;color:var(--text);margin:10px 0 6px">Paiement (optionnel)</div>
     <div class="row2f">
       <div class="field" style="margin-bottom:0"><label>CB (€)</label><input type="number" id="mv-cb" value="${r.cb||''}" step="0.01" min="0" placeholder="0"></div>
       <div class="field" style="margin-bottom:0"><label>Espèces (€)</label><input type="number" id="mv-esp" value="${r.esp||''}" step="0.01" min="0" placeholder="0"></div>
@@ -7079,7 +7073,7 @@ function calculerMV(r) {
   const prod    = catalogue.find(p => normNom(p.nom)===normNom(prodNom)) || {};
   const memeProduit = normNom(prodNom) === normNom(r.produit);
   const memePrix    = memeProduit && saisi === _mvPrixInitial;
-  const tvaRate = memeProduit && r.tva ? tauxTVA(r.tva) : (prod.tva || 0.2);
+  const tvaRate = memeProduit && r.tva ? tauxTVA(r.tva) : (prod.tva ?? 0.2);
   // Prix inchangé : partir du montant vendu, l'arrondi du prix unitaire fausserait le total (10 € pour 3)
   const pttc = memePrix && r.qte > 0 ? r.ttc / r.qte : parseFloat(saisi);
   const inchange = memePrix && qte === r.qte;
@@ -7695,7 +7689,7 @@ function remplirOngletCollabs(rawSuivi, dMin, dMax, filtEmpVal) {
     const cah   = c.heures>0 ? (c.ca/c.heures).toLocaleString('fr-FR',FR2) : '—';
     const pct   = c.total>0  ? Math.round(c.avecPhoto/c.total*100) : 0;
     const pctCA = totalCA>0  ? (c.ca/totalCA*100).toLocaleString('fr-FR',FR1) : '0';
-    const pctColor = pct>=80?'#3fcf7f':pct>=50?'#f59e0b':'#f87171';
+    const pctColor = pct>=80?'var(--success)':pct>=50?'var(--accent2)':'var(--danger)';
     return '<div style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:8px">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
         +'<div style="display:flex;align-items:center;gap:8px">'
@@ -7706,7 +7700,7 @@ function remplirOngletCollabs(rawSuivi, dMin, dMax, filtEmpVal) {
           +'</div>'
         +'</div>'
         +'<div style="text-align:right">'
-          +'<div style="font-weight:700;color:var(--accent);font-family:var(--font-num);font-size:.88rem">'+c.ca.toLocaleString('fr-FR',{minimumFractionDigits:2})+' €</div>'
+          +'<div style="font-weight:700;color:var(--text);white-space:nowrap;font-family:var(--font-num);font-size:.88rem">'+c.ca.toLocaleString('fr-FR',{minimumFractionDigits:2})+' €</div>'
           +'<div style="font-size:.7rem;color:var(--muted)">'+pctCA+' % du CA</div>'
         +'</div>'
       +'</div>'
@@ -7727,7 +7721,7 @@ function remplirOngletCollabs(rawSuivi, dMin, dMax, filtEmpVal) {
         const cah = c.heures>0?(c.ca/c.heures).toLocaleString('fr-FR',FR2)+' €/h':'—';
         const pct = c.total>0?Math.round(c.avecPhoto/c.total*100)+' %':'—';
         const alerte = uneSemaine && c.heures > 48;
-        return '<tr'+(alerte?' style="background:#7f1d1d22"':'')+'>'
+        return '<tr'+(alerte?' style="background:var(--danger-dim)"':'')+'>'
           +'<td>'+esc(c.nom)+(alerte?' <span style="color:var(--danger);font-size:.7rem">&gt;48h</span>':'')+'</td>'
           +'<td class="text-right mono">'+c.heures.toLocaleString('fr-FR',FR1)+' h</td>'
           +'<td class="text-right mono">'+c.jours+'</td>'
@@ -7742,7 +7736,7 @@ function remplirOngletCollabs(rawSuivi, dMin, dMax, filtEmpVal) {
   const venMoyL = list.map(c=>c.nom.split(' ')[0]); // Prénom seulement pour lisibilité
   const venMoyV = list.map(c=>c.jours>0?c.ca/c.jours:0);
   creerChart('tdb-chart-moy-vendeur','bar',venMoyL,
-    [{label:'CA moy/jour',data:venMoyV,backgroundColor:couleursMax(venMoyV,CHART_COLORS[1]),borderRadius:6,borderWidth:0}],
+    [{label:'CA moy/jour',data:venMoyV,backgroundColor:couleursMax(venMoyV,CHART_COLORS[0]),borderRadius:6,borderWidth:0}],
     {extra:{indexAxis:'y'}}
   );
   const venL = list.map(c=>c.nom), venV = list.map(c=>c.ca);
@@ -7936,7 +7930,7 @@ async function chargerTdb() {
     // Barres paiements
     const tAutres=f.reduce((s,l)=>s+l.autres,0);
     creerChart('tdb-chart-paiements','bar',['CB','Espèces','Autres'],
-      [{data:[tCB,tEsp,tAutres],backgroundColor:[CHART_COLORS[1],CHART_COLORS[2],CHART_COLORS[3]],borderRadius:6,borderWidth:0}]
+      [{data:[tCB,tEsp,tAutres],backgroundColor:CHART_COLORS[0],borderRadius:6,borderWidth:0}]
     );
 
     // CA moyen par jour de semaine (Lun=0..Dim=6)
@@ -7963,7 +7957,7 @@ async function chargerTdb() {
     const venMoyL = Object.keys(vendeurStats).sort();
     const venMoyV = venMoyL.map(v=>vendeurStats[v].ca/Math.max(vendeurStats[v].jours.size,1));
     creerChart('tdb-chart-moy-vendeur','bar',venMoyL,
-      [{label:'CA moy/jour (€)',data:venMoyV,backgroundColor:couleursMax(venMoyV,CHART_COLORS[1]),borderRadius:6,borderWidth:0}],
+      [{label:'CA moy/jour (€)',data:venMoyV,backgroundColor:couleursMax(venMoyV,CHART_COLORS[0]),borderRadius:6,borderWidth:0}],
       {extra:{indexAxis:'y'}}
     );
 
@@ -8557,25 +8551,25 @@ async function exporterPlanning() {
           <div style="font-size:18px;font-weight:700;color:#111">Planning — ${semaineLbl}</div>
           <div style="font-size:12px;color:#666;margin-top:3px">Généré le ${new Date().toLocaleDateString('fr-FR')} à ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</div>
         </div>
-        <div style="font-size:14px;font-weight:700;color:#2d6a4f">AllinOne App</div>
+        <div style="font-size:14px;font-weight:700;color:#1d4ed8">AllinOne App</div>
       </div>
       <table style="width:100%;border-collapse:collapse;font-size:12px">
         <thead>
-          <tr style="background:#2d6a4f;color:#fff">
-            <th style="padding:10px 12px;text-align:left;border:1px solid #1b4332;min-width:140px">Magasin / Jour</th>
-            ${JOURS.map((j,i) => `<th style="padding:10px 8px;text-align:center;border:1px solid #1b4332">${j}<br><span style="font-weight:400;font-size:10px">${formatDateCourt(dates[i])}</span></th>`).join('')}
+          <tr style="background:#1d4ed8;color:#fff">
+            <th style="padding:10px 12px;text-align:left;border:1px solid #1e3a8a;min-width:140px">Magasin / Jour</th>
+            ${JOURS.map((j,i) => `<th style="padding:10px 8px;text-align:center;border:1px solid #1e3a8a">${j}<br><span style="font-weight:400;font-size:10px">${formatDateCourt(dates[i])}</span></th>`).join('')}
           </tr>
         </thead>
         <tbody>
           ${data.map((p, ri) => `
-            <tr style="background:${ri%2===0?'#f0faf4':'#fff'}">
-              <td style="padding:8px 12px;border:1px solid #b7dfc8;font-weight:600;color:#1b4332">${esc(p.magasin)}</td>
+            <tr style="background:${ri%2===0?'#f5f8ff':'#fff'}">
+              <td style="padding:8px 12px;border:1px solid #c7d5f5;font-weight:600;color:#1e3a8a">${esc(p.magasin)}</td>
               ${p.jours.map((emp, i) => {
                 const noms = (emp||'').split('|').map(n => n.trim()).filter(Boolean);
                 const estMoi = noms.some(estMoiPlanning);
-                const bg = emp ? (estMoi ? '#c6f6d5' : '#d8f3dc') : '#f8f8f8';
-                const color = emp ? (estMoi ? '#1a4731' : '#2d6a4f') : '#ccc';
-                return `<td style="padding:8px 6px;border:1px solid #b7dfc8;text-align:center;background:${bg};color:${color};font-weight:${emp?'600':'400'}">${noms.map(n => esc(n)).join('<br>') || '—'}</td>`;
+                const bg = emp ? (estMoi ? '#bfd3ff' : '#e4ecff') : '#f8f8f8';
+                const color = emp ? (estMoi ? '#1e3a8a' : '#1d4ed8') : '#ccc';
+                return `<td style="padding:8px 6px;border:1px solid #c7d5f5;text-align:center;background:${bg};color:${color};font-weight:${emp?'600':'400'}">${noms.map(n => esc(n)).join('<br>') || '—'}</td>`;
               }).join('')}
             </tr>`).join('')}
         </tbody>
@@ -9246,6 +9240,11 @@ function rendreLisible(texte) {
 }
 
 const TOAST_ETATS = { '✅':'success', '❌':'error', '⚠':'warn', '⏳':'wait' };
+// Fin d'un chargement : on retire le message d'attente, sans annoncer un succès que l'écran montre déjà
+function masquerAttente() {
+  const t = document.getElementById('toast');
+  if (t && t.dataset.etat === 'wait') t.classList.remove('show');
+}
 function showToast(msg,type=''){
   const brut=String(msg ?? ''), etat=TOAST_ETATS[(brut.match(/^\s*(✅|❌|⚠|⏳)/)||[])[1]] || type || '';
   const lisible = etat === 'error' || type === 'error' ? rendreLisible(sansEmoji(brut)) : sansEmoji(brut);

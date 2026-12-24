@@ -1118,3 +1118,15 @@ body.landscape-mode #vente-col-main .ligne-saisie .field:first-child{grid-column
   .planning-edit-row > div > div{font-size:.72rem!important;margin-bottom:0!important}
   .planning-edit-row select{font-size:16px!important;padding:8px!important;margin-bottom:0!important}
 }
+
+/* ── Prix d'un produit : chaque montant reste entier, le groupe passe à la ligne ── */
+.prix-produit{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.74rem;margin-top:3px;color:var(--text2)}
+.prix-produit span{white-space:nowrap}
+@media (max-width:600px){
+  #stocks-gestion-table :is(th,td):not([colspan]):nth-child(3){display:none}
+}
+/* Petits téléphones : le montant entier plutôt que « 13 128,6… » */
+@media (max-width:380px){
+  .kpi-grid .stat-card{padding:14px 12px}
+  .kpi-grid .value{font-size:1.16rem}
+}
