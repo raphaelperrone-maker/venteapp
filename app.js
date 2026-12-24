@@ -1883,7 +1883,8 @@ async function chargerCatalogue() {
     catalogue = rows.filter(r=>r[0]).map(r=>{
       // TVA : peut être "5,5%" → 0.055 ou "20%" → 0.2 ou 0.055 (décimal direct)
       let tvaRaw = String(r[3]||'20').replace(/,/g,'.').replace(/%/g,'').trim();
-      let tva = parseFloat(tvaRaw) || 20;
+      let tva = parseFloat(tvaRaw);
+      if (!(tva >= 0)) tva = 20;   // 0 % est un vrai taux (produit exonéré) ; seul un taux illisible devient 20 %
       // Si > 1, c'est un pourcentage (ex: 5.5 → 0.055, 20 → 0.2)
       if (tva > 1) tva = tva / 100;
       return {
@@ -4095,7 +4096,7 @@ function ouvrirPaiementModal(date, vendeur, magasin, produitLignes, numVente, li
 
   // Proposer le ticket PDF en même temps (avant la modale)
   setTimeout(() => genererTicketPDF(date, vendeur, magasin, numVente, produitLignes), 200);
-  logAction('vente', `Ticket PDF généré`, `N°${numVente} · ${esc(magasin)} · ${produitLignes.length} produit(s)`);
+  logAction('vente', `Ticket PDF généré`, `N°${numVente} · ${magasin} · ${produitLignes.length} produit(s)`);
 }
 
 function fermerPaiementModal() {
@@ -4201,7 +4202,7 @@ async function validerPaiementVente() {
       );
       fermer();
       showToast('✅ Paiement enregistré !', 'success');
-      logAction('vente', `Paiement enregistré`, `${vendeur} · ${esc(magasin)} · CB:${cb} Esp:${espNet} Autre:${autre} · ${totalTTC.toFixed(2)} € TTC`);
+      logAction('vente', `Paiement enregistré`, `${vendeur} · ${magasin} · CB:${cb} Esp:${espNet} Autre:${autre} · ${totalTTC.toFixed(2)} € TTC`);
     } else {
       // Fallback : recherche par numVente si ligneSheet n'est pas disponible
       console.warn('validerPaiementVente: ligneSheet manquant, fallback par recherche');
@@ -4219,7 +4220,7 @@ async function validerPaiementVente() {
         );
         fermer();
         showToast('✅ Paiement enregistré !', 'success');
-        logAction('vente', `Paiement enregistré (fallback)`, `${vendeur} · ${esc(magasin)} · ${totalTTC.toFixed(2)} € TTC`);
+        logAction('vente', `Paiement enregistré (fallback)`, `${vendeur} · ${magasin} · ${totalTTC.toFixed(2)} € TTC`);
       } else {
         majBoutonPaiement();
         showToast('⚠️ Paiement non enregistré : ligne introuvable. Notez : CB=' + cb + ' Esp=' + espNet + ' Autre=' + autre, 'error');
@@ -4528,7 +4529,7 @@ async function envoyerCommande() {
 
     await sheetsAppend(tdbId, 'Commande de stock!A2', rows);
     showToast(`✅ Commande envoyée — ${lignesCommande.length} produit(s)`, 'success');
-    logAction('edit', `Commande de stock envoyée`, `${esc(magasin)} · ${lignesCommande.length} produit(s) : ${lignesCommande.map(c=>c.produit+' ×'+c.qteCommande).join(', ')}`);
+    logAction('edit', `Commande de stock envoyée`, `${magasin} · ${lignesCommande.length} produit(s) : ${lignesCommande.map(c=>c.produit+' ×'+c.qteCommande).join(', ')}`);
     fermerCommande();
   } catch(e) { showToast('❌ ' + e.message, 'error'); }
   finally { btn.disabled = false; }
@@ -4618,7 +4619,7 @@ async function refuserCommande(magasin) {
       await sheetsPut(tdbId, `Commande de stock!M${c.rowIdx}`, [['Refusée']]);
     }
     showToast('❌ Commande(s) refusée(s)', 'success');
-    logAction('delete', `Commande refusée`, `Magasin: ${esc(magasin)} · ${cmds.length} ligne(s)`);
+    logAction('delete', `Commande refusée`, `Magasin: ${magasin} · ${cmds.length} ligne(s)`);
     chargerCommandesManager();
   } catch(e) { showToast('❌ ' + e.message, 'error'); }
 }
@@ -5450,7 +5451,7 @@ Cette action est irréversible.`)) return;
     await sheetsPut(tdbId, `Suivi collaborateurs!A${rowIdx}:L${rowIdx}`, [Array(12).fill('')]);
 
     // esc() conservé ici : l'écran Logs affiche le détail sans l'échapper
-    logAction('delete', 'Entrée Suivi supprimée', `${esc(nomComplet)} · ${date} · ligne ${rowIdx}`);
+    logAction('delete', 'Entrée Suivi supprimée', `${nomComplet} · ${date} · ligne ${rowIdx}`);
     showToast(`🗑️ Entrée supprimée (${nomComplet} — ${date})`, 'success');
 
     // Recharger le suivi pour resynchroniser
@@ -5626,7 +5627,7 @@ async function sauvegarderSuivi() {
     if (!await lireLigneSuivi(tdbId, rowIdx, r)) { if (gestionModeEdit === fiche) fermerGestionModal(); return; }
     await sheetsPut(tdbId, `Suivi collaborateurs!A${rowIdx}:L${rowIdx}`, [newRow]);
     showToast('✅ Suivi mis à jour', 'success');
-    logAction('edit', `Suivi collaborateur modifié`, `${esc(r[1]||'')} ${esc(r[0]||'')} · ${esc(r[3]||'')} · ${heures}h · CA ${caFinal}€`);
+    logAction('edit', `Suivi collaborateur modifié`, `${r[1]||''} ${r[0]||''} · ${r[3]||''} · ${heures}h · CA ${caFinal}€`);
     if (gestionModeEdit === fiche) fermerGestionModal();
     await chargerSuiviGestion();
   } catch(e) {
@@ -6416,7 +6417,7 @@ async function _doCA(date,magasin,employe,cb,esp,autre,total) {
 
   btn.disabled=false; btn.innerHTML='Enregistrer le CA';
   if (!caOk){showToast('❌ '+erreurs.join(' | '),'error');return;}   // rien n'est vidé : on peut réessayer
-  logAction('vente', `CA enregistré — ${esc(magasin)}`, `${employe} · ${total > 0 ? total.toFixed(2)+' € TTC' : 'heures seulement'} · ${dateFR}`);
+  logAction('vente', `CA enregistré — ${magasin}`, `${employe} · ${total > 0 ? total.toFixed(2)+' € TTC' : 'heures seulement'} · ${dateFR}`);
 
   // ── Afficher la confirmation avec les chiffres soumis ──
   afficherConfirmationCA({ date: dateFR, magasin, employe, cb, esp, autre, total, heures: heuresDec, horaires: horairesTexte });
@@ -8201,7 +8202,7 @@ async function chargerStocks() {
     afficherTableauStocks(magasin);
     // 5. Remplir aussi le tableau état des stocks
     remplirEtatStocks();
-    logAction('system', `Stocks consultés`, `Magasin: ${esc(magasin)}`);
+    logAction('system', `Stocks consultés`, `Magasin: ${magasin}`);
 
   } catch(e) {
     tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--danger);padding:20px">${esc(e.message)}</td></tr>`;
