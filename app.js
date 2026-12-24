@@ -217,9 +217,9 @@ async function refreshJWT() {
 // (réseau mobile dégradé, Vercel qui ne répond pas…). `var` → modifiable en test.
 var API_TIMEOUT_MS = 15000;
 
-async function apiCall(endpoint, body, _retry = false) {
+async function apiCall(endpoint, body, _retry = false, delaiMs = API_TIMEOUT_MS) {
   const controller = new AbortController();
-  const tId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  const tId = setTimeout(() => controller.abort(), delaiMs);
   let res;
   try {
     res = await fetch(VERCEL_URL + endpoint, {
@@ -243,7 +243,7 @@ async function apiCall(endpoint, body, _retry = false) {
   if (res.status === 401 && !_retry && utilisateurConnecte) {
     try {
       await refreshJWT();
-      if (jwtToken) return apiCall(endpoint, body, true); // retry avec le nouveau token
+      if (jwtToken) return apiCall(endpoint, body, true, delaiMs); // retry avec le nouveau token
     } catch(e) { /* refresh échoué */ }
     // Si toujours pas de token valide, afficher le login
     const err = await res.json().catch(()=>({error:'Session expirée'}));
@@ -476,6 +476,7 @@ function ouvrirApp() {
   if (cfgNom) cfgNom.textContent = u.nomComplet || (u.prenom+' '+u.nom);
   if (cfgMat) cfgMat.textContent = u.matricule;
   if (cfgRole) { cfgRole.textContent = u.isAdmin ? 'Administrateur' : u.isManager ? 'Manager' : 'Collaborateur'; cfgRole.style.color = u.isAdmin ? 'var(--accent2)' : u.isManager ? 'var(--accent3)' : 'var(--accent)'; }
+  majBulleAssistant();
   // Afficher la zone admin/manager
   const adminZone = document.getElementById('cfg-admin-zone');
   if (adminZone) adminZone.style.display = (u.isAdmin || u.isManager) ? 'block' : 'none';
@@ -931,6 +932,7 @@ function showScreen(name) {
   document.querySelectorAll('.nav-item').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.bnav-item').forEach(p=>p.classList.remove('active'));
   document.getElementById('screen-'+name)?.classList.add('active');
+  document.body.dataset.ecran = name;   // la bulle de l'assistant s'efface sur les écrans de saisie
   const navEl = document.getElementById('nav-'+name);
   if (navEl) navEl.classList.add('active');
   const bnavEl = document.getElementById('bnav-'+name);
@@ -9131,6 +9133,87 @@ function confirmer(message, { ok = 'Confirmer', annuler = 'Annuler', danger = fa
     bOui.focus();
   });
 }
+
+// ══ ASSISTANT : questions sur les données (managers et administrateur) ══
+// Masquer la bulle n'est qu'un confort : le rôle et les magasins autorisés sont vérifiés par le serveur.
+const ASSISTANT_DELAI_MS = 58000;   // le serveur abandonne à 50 s
+const ASSISTANT_EXEMPLES = ['Quel est le CA moyen par jour de chaque magasin ce mois-ci ?', 'Quels sont les 5 produits les plus vendus ces 30 derniers jours ?', 'Quel jour de la semaine rapporte le plus ?', 'Quels produits sont à réapprovisionner ?'];
+let _assistantFil = [];             // [{role, content}] : gardé en mémoire seulement, effacé à la déconnexion
+let _assistantEnvoi = null;         // question en cours ; remis à null si la conversation est effacée
+
+function majBulleAssistant() {
+  const bulle = document.getElementById('assistant-bulle');
+  if (bulle) bulle.hidden = !isManager();
+}
+function ouvrirAssistant() {
+  if (!isManager()) return;
+  kbdFermer();
+  document.getElementById('assistant').hidden = false;
+  document.body.classList.add('assistant-ouvert');
+  rendreAssistant();
+  // Au doigt, on n'ouvre pas le clavier tout de suite : il cacherait les exemples
+  if (matchMedia('(hover:hover)').matches) document.getElementById('assistant-question').focus();
+}
+function fermerAssistant() {
+  document.getElementById('assistant').hidden = true;
+  document.body.classList.remove('assistant-ouvert');
+  document.getElementById('assistant-bulle').focus();
+}
+function effacerAssistant() {
+  _assistantFil = []; _assistantEnvoi = null;
+  rendreAssistant();
+}
+function rendreAssistant(erreur = '') {
+  const fil = document.getElementById('assistant-fil');
+  fil.textContent = '';
+  const ajouter = (classe, texte) => { const d = document.createElement('div'); d.className = classe; d.textContent = texte; fil.appendChild(d); return d; };   // textContent : la réponse n'est jamais interprétée comme du HTML
+  if (!_assistantFil.length && !_assistantEnvoi) {
+    ajouter('assistant-intro', 'Posez une question sur le CA, les heures, les ventes ou les stocks de vos magasins.');
+    for (const q of ASSISTANT_EXEMPLES) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'assistant-exemple'; b.textContent = q;
+      b.onclick = () => demanderAssistant(q);
+      fil.appendChild(b);
+    }
+  }
+  _assistantFil.forEach(m => ajouter('assistant-msg ' + (m.role === 'user' ? 'moi' : 'ia'), m.content));
+  if (_assistantEnvoi) { ajouter('assistant-msg moi', _assistantEnvoi.question); ajouter('assistant-msg ia attente', 'Analyse des données en cours…'); }
+  if (erreur) ajouter('assistant-erreur', erreur);
+  document.getElementById('assistant-envoyer').disabled = !!_assistantEnvoi;
+  document.getElementById('assistant-effacer').disabled = !_assistantFil.length && !_assistantEnvoi;
+  // Une réponse longue se lit depuis le début : on amène la dernière question en haut
+  const questions = fil.querySelectorAll('.moi'), derniere = questions[questions.length - 1];
+  fil.scrollTop = erreur ? fil.scrollHeight : derniere ? derniere.offsetTop - 12 : 0;
+}
+async function demanderAssistant(texte) {
+  const champ = document.getElementById('assistant-question');
+  const question = (texte ?? champ.value).trim();
+  if (!question || _assistantEnvoi) return;
+  const envoi = _assistantEnvoi = { question };
+  if (texte === undefined) champ.value = '';
+  rendreAssistant();
+  try {
+    const messages = [..._assistantFil.slice(-16), { role: 'user', content: question }];
+    const r = await apiCall('/api/assistant', { spreadsheetId: getConfig('cfg-tdb-id'), messages }, false, ASSISTANT_DELAI_MS);
+    if (_assistantEnvoi !== envoi) return;   // conversation effacée entre-temps
+    if (!r.reponse) throw new Error('Réponse vide : réessayez');
+    _assistantFil.push({ role: 'user', content: question }, { role: 'assistant', content: r.reponse });
+    _assistantEnvoi = null;
+    rendreAssistant();
+  } catch (e) {
+    if (_assistantEnvoi !== envoi) return;
+    _assistantEnvoi = null;
+    if (!champ.value) champ.value = question;   // rien à retaper pour réessayer
+    // 404 : l'application est à jour mais pas encore le serveur
+    rendreAssistant(/HTTP 404|Erreur réseau/.test(e.message) ? 'Assistant pas encore disponible sur le serveur.' : e.message);
+  }
+}
+document.getElementById('assistant-question')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); demanderAssistant(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('assistant-ouvert') && !document.querySelector('.confirm-fond')) fermerAssistant();
+});
 
 // ══ NOUVEAUTÉS : clic sur « V2.x.x » en haut de l'écran ══
 // Le fichier Changelog sert de source : une ligne « V2.7.0 » (ou « v1.63 — date »), puis une ligne par nouveauté.
